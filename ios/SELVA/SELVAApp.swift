@@ -1,0 +1,94 @@
+import SwiftUI
+import UIKit
+
+@main struct SELVAApp: App {
+    var body: some Scene { WindowGroup { Dashboard().preferredColorScheme(.dark) } }
+}
+
+struct Dashboard: View {
+    @StateObject private var model = CameraSession.shared
+    @State private var field = false
+    @State private var previousBrightness: CGFloat = 0.5
+    @State private var exportURL: URL?
+    @Environment(\.scenePhase) private var scenePhase
+    private let red = Color(red: 0.8, green: 0, blue: 0)
+    private let surface = Color(white: 0.10)
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 0) { Text("WILD").font(.system(size: 34, weight: .heavy)); Text("LIFE").font(.system(size: 34, weight: .heavy)).foregroundStyle(red) }
+                            Text("EOS R5  /  CAMERA CONTROL").font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                        Spacer(); Image(systemName: "camera.aperture").font(.system(size: 34)).foregroundStyle(red)
+                    }
+                    panel {
+                        HStack { Circle().fill(model.active && model.status.hasPrefix("Conectado") ? Color.green : Color.gray).frame(width: 9,height: 9); Text(model.status).font(.subheadline.weight(.semibold)); Spacer(); Text("\(model.elapsed / 60):\(String(format: "%02d", model.elapsed % 60))").monospacedDigit() }
+                        Text(model.backgroundStatus).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 15) { metric("Fotos confirmadas", "\(model.photos)"); metric("Beeps agendados", "\(model.beeps)") }
+                        Button { if model.active { model.stop() } else { model.start() } } label: { Label(model.active ? "Pausar" : "Iniciar sessão", systemImage: model.active ? "pause.fill" : "play.fill").frame(maxWidth:.infinity).padding(6) }.buttonStyle(.borderedProminent).tint(red)
+                        HStack { Button { model.preview() } label: { Label("Ouvir som", systemImage:"speaker.wave.2") }; Spacer(); Button { previousBrightness = UIScreen.main.brightness; UIScreen.main.brightness = 0.02; field = true } label: { Label("Modo de campo",systemImage:"moon") }.disabled(!model.active) }.font(.subheadline)
+                    }
+                    Text("TELEMETRIA").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
+                        tile("Velocidade", model.tv, "timer"); tile("ISO",model.iso,"sun.max"); tile("Abertura",model.av,"camera.aperture"); tile("Bateria",model.battery,"battery.75percent"); tile("Fotos restantes",model.remaining.map(String.init) ?? "—","photo.on.rectangle"); tile("Espaço livre",model.free.map{String(format:"%.1f GB",$0/1e9)} ?? "—","externaldrive")
+                    }
+                    panel {
+                        Text("Perfil fotográfico").font(.headline)
+                        Picker("Perfil", selection:$model.profile) { ForEach(model.profiles.keys.sorted(),id:\.self) { Text($0).tag($0) } }
+                        Text(model.profiles[model.profile] ?? "").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Exposição medida: \(model.exposure) · Lente: \(model.lens)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    panel {
+                        DisclosureGroup("Ajustes") {
+                            VStack(alignment:.leading,spacing:12) {
+                                TextField("IP:porta",text:$model.address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.numbersAndPunctuation).disabled(model.active)
+                                Picker("Aviso sonoro",selection:$model.mode) { ForEach(["Acompanhar rajada","Três beeps no início","Um beep por atualização","Silencioso"],id:\.self) { Text($0).tag($0) } }.disabled(model.active)
+                                Picker("Cadência",selection:$model.fps) { ForEach([8,12,20],id:\.self) { Text("\($0) beeps/s").tag($0) } }.disabled(model.active)
+                                HStack { Text("Volume"); Slider(value:$model.volume,in:0...1); Text("\(Int(model.volume*100))%") }.font(.caption)
+                                Toggle("Solicitar segundo plano",isOn:$model.background).disabled(model.active)
+                                Picker("Duração da sessão",selection:$model.minutes) { ForEach([15,30,60],id:\.self) { Text("\($0) min").tag($0) } }.disabled(model.active)
+                                Toggle("Alertas falados",isOn:$model.voice)
+                                Text("1500 Hz · 24 ms · cadência estimada a partir do contador da câmera").font(.caption).foregroundStyle(.secondary)
+                            }.padding(.top,12)
+                        }
+                    }
+                    panel {
+                        DisclosureGroup("Diário de campo e GPS") {
+                            VStack(alignment:.leading,spacing:10) { Button("Registrar localização atual") { model.getGPS() }; Text(model.gpsText).font(.caption); TextField("Espécie ou ocorrência",text:$model.note); Button("Salvar anotação") { model.addNote() } }
+                        }
+                    }
+                    panel {
+                        DisclosureGroup("Revisão e sessão") {
+                            VStack(alignment:.leading,spacing:12) {
+                                Text(model.lastPhoto.map{($0 as NSString).lastPathComponent} ?? "Nenhuma foto confirmada").font(.caption)
+                                Button("Carregar última miniatura") { Task { await model.loadThumbnail() } }.disabled(model.lastPhoto == nil || model.active)
+                                if let image = model.thumbnail { Image(uiImage:image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:8)) }
+                                Button("Preparar relatório JSON") { exportURL = model.export() }
+                                if let exportURL { ShareLink(item:exportURL) { Label("Compartilhar relatório",systemImage:"square.and.arrow.up") } }
+                            }
+                        }
+                    }
+                    panel {
+                        DisclosureGroup("Diagnóstico") {
+                            VStack(alignment:.leading,spacing:8) { Text("HTTP: \(model.httpMs) ms · Lacunas: \(model.gaps)"); Text("Reduções estimadas: \(model.estimates) · Sons descartados: \(model.dropped)"); Text(model.audioStatus); ForEach(Array(model.log.suffix(12).enumerated()),id:\.offset) { _,line in Text(line).font(.caption.monospaced()) } }.font(.caption).padding(.top,8)
+                        }
+                    }
+                    Text("Wildlife  ·  Controle local e independente").font(.caption2).foregroundStyle(.secondary)
+                }.padding(20)
+            }.tint(.white)
+            if field {
+                Color.black.ignoresSafeArea().overlay {
+                    VStack(spacing:20) { Text("WILDLIFE").font(.headline).foregroundStyle(Color(white:0.35)); Text(model.active ? "Monitoramento ativo" : model.status).font(.caption).foregroundStyle(Color(white:0.45)); Text("Segure para voltar").font(.caption).padding(18).foregroundStyle(Color(white:0.55)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color(white:0.25))).onLongPressGesture(minimumDuration:1) { leaveField() } }
+                }.statusBarHidden(true)
+            }
+        }.onChange(of:scenePhase) { _,phase in if phase == .active && field && !model.active { leaveField() } }.onChange(of:model.active) { _,active in if !active && field { leaveField() } }
+    }
+    private func leaveField() { UIScreen.main.brightness = previousBrightness; field = false }
+    private func panel<C:View>(@ViewBuilder content:()->C) -> some View { VStack(alignment:.leading,spacing:12,content:content).padding(16).frame(maxWidth:.infinity,alignment:.leading).background(surface,in:RoundedRectangle(cornerRadius:16)) }
+    private func metric(_ title:String,_ number:String)->some View { VStack(alignment:.leading,spacing:3) { Text(title).font(.caption).foregroundStyle(.secondary); Text(number).font(.system(size:30,weight:.semibold,design:.rounded)).monospacedDigit() }.frame(maxWidth:.infinity,alignment:.leading) }
+    private func tile(_ title:String,_ value:String,_ icon:String)->some View { panel { Label(title,systemImage:icon).font(.caption).foregroundStyle(.secondary); Text(value).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65) } }
+}

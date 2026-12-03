@@ -1,0 +1,66 @@
+workflows:
+  wildlife-check:
+    name: Wildlife - verificar compilacao
+    working_directory: ios
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Testar nucleo Swift
+        script: |
+          set -euo pipefail
+          swiftc SELVA/Core.swift Tests/main.swift -o /tmp/wildlife-tests
+          /tmp/wildlife-tests
+      - name: Gerar projeto Xcode
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen generate
+      - name: Compilar sem assinatura
+        script: |
+          set -euo pipefail
+          xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release-iphoneos/SELVA.app build/Wildlife-unsigned.app.zip
+    artifacts:
+      - ios/build/Wildlife-unsigned.app.zip
+      - /tmp/xcodebuild_logs/*.log
+
+  wildlife-testflight:
+    name: Wildlife - TestFlight
+    working_directory: ios
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: R5Link
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: br.com.selva.pro
+    scripts:
+      - name: Testar nucleo Swift
+        script: |
+          set -euo pipefail
+          swiftc SELVA/Core.swift Tests/main.swift -o /tmp/wildlife-tests
+          /tmp/wildlife-tests
+      - name: Gerar projeto Xcode
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen generate
+      - name: Configurar assinatura
+        script: xcode-project use-profiles
+      - name: Compilar IPA
+        script: |
+          set -euo pipefail
+          agvtool new-version -all "${BUILD_NUMBER:?BUILD_NUMBER ausente}"
+          xcode-project build-ipa --project "$CM_BUILD_DIR/ios/SELVA.xcodeproj" --scheme SELVA
+    artifacts:
+      - "**/*.ipa"
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

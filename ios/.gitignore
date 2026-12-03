@@ -1,0 +1,20 @@
+# XcodeGen outputs and build artifacts
+SELVA.xcodeproj/
+build/
+DerivedData/
+.build/
+
+# Per-user Xcode and macOS files
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Signing material and local credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.key
