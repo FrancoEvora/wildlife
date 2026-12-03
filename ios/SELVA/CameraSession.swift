@@ -25,9 +25,15 @@ import CoreLocation
     @Published var estimates = 0
     @Published var dropped = 0
     @Published var remaining: Int?
-    @Published var tv = "—", iso = "—", av = "—", battery = "—", exposure = "—", lens = "—"
+    @Published var tv = "—"
+    @Published var iso = "—"
+    @Published var av = "—"
+    @Published var battery = "—"
+    @Published var exposure = "—"
+    @Published var lens = "—"
     @Published var free: Double?
-    @Published var httpMs = 0, gaps = 0
+    @Published var httpMs = 0
+    @Published var gaps = 0
     @Published var lastPhoto: String?
     @Published var thumbnail: UIImage?
     @Published var note = ""

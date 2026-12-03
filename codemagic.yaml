@@ -20,7 +20,8 @@ workflows:
       - name: Compilar sem assinatura
         script: |
           set -euo pipefail
-          xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee /tmp/xcodebuild_logs/wildlife-check.log
           ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release-iphoneos/SELVA.app build/Wildlife-unsigned.app.zip
     artifacts:
       - ios/build/Wildlife-unsigned.app.zip
