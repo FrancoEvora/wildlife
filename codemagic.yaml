@@ -28,8 +28,8 @@ workflows:
           (cd build/sideload && /usr/bin/zip -qry ../Wildlife.ipa Payload)
           /usr/bin/unzip -tq build/Wildlife.ipa
     artifacts:
-      - ios/build/Wildlife-unsigned.app.zip
-      - ios/build/Wildlife.ipa
+      - $CM_BUILD_DIR/ios/build/Wildlife-unsigned.app.zip
+      - $CM_BUILD_DIR/ios/build/Wildlife.ipa
       - /tmp/xcodebuild_logs/*.log
 
   wildlife-testflight:
