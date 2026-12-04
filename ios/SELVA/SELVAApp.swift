@@ -1,13 +1,15 @@
 import SwiftUI
 import UIKit
+import Combine
 
 @main struct SELVAApp: App {
     var body: some Scene { WindowGroup { WildlifeRootView().preferredColorScheme(.dark) } }
 }
 
 struct WildlifeRootView: View {
-    @ObservedObject private var model = CameraSession.shared
     @State private var selectedTab = 0
+    @State private var cameraAddress = "192.168.1.2:8080"
+    @State private var cameraProfile = "Aves em voo"
     private let accent = Color(red: 0.8, green: 0, blue: 0)
 
     var body: some View {
@@ -15,11 +17,11 @@ struct WildlifeRootView: View {
             NavigationStack { Dashboard() }
                 .tabItem { Label("Sessão", systemImage: "waveform") }.tag(0)
             NavigationStack {
-                CameraControlsView(address: model.address, profile: model.profile)
+                CameraControlsView(address: cameraAddress, profile: cameraProfile)
                     .navigationTitle("Câmera")
             }.tabItem { Label("Câmera", systemImage: "camera") }.tag(1)
             NavigationStack {
-                CameraGalleryView(address: model.address, onAnalyze: { image, name, isPreview in
+                CameraGalleryView(address: cameraAddress, onAnalyze: { image, name, isPreview in
                     ImageAnalysisStore.shared.analyze(image: image, sourceName: name, isPreview: isPreview)
                     selectedTab = 4
                 }, onAnalyzeOriginal: { url, name in
@@ -40,6 +42,8 @@ struct WildlifeRootView: View {
                     }
             }.tabItem { Label("Análise", systemImage: "chart.bar.xaxis") }.tag(4)
         }.tint(accent)
+            .onReceive(CameraSession.shared.$address.removeDuplicates()) { cameraAddress = $0 }
+            .onReceive(CameraSession.shared.$profile.removeDuplicates()) { cameraProfile = $0 }
     }
 }
 
@@ -127,6 +131,7 @@ struct Dashboard: View {
                 }.statusBarHidden(true)
             }
         }.onChange(of:scenePhase) { _,phase in if phase == .active && field && !model.active { leaveField() } }.onChange(of:model.active) { _,active in if !active && field { leaveField() } }
+            .onDisappear { if field { leaveField() } }
             .sheet(isPresented: $showSounds) {
                 NavigationStack {
                     SoundSettingsView().navigationTitle("Som do obturador")

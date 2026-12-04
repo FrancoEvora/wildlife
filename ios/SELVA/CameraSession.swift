@@ -3,9 +3,8 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import BackgroundTasks
-import CoreLocation
 
-@MainActor final class CameraSession: NSObject, ObservableObject, CLLocationManagerDelegate {
+@MainActor final class CameraSession: NSObject, ObservableObject {
     static let shared = CameraSession()
     static let defaultAddress = "192.168.1.2:8080"
     @Published var address = UserDefaults.standard.string(forKey: "cameraAddress") ?? "192.168.1.2:8080"
@@ -36,8 +35,6 @@ import CoreLocation
     @Published var gaps = 0
     @Published var lastPhoto: String?
     @Published var thumbnail: UIImage?
-    @Published var note = ""
-    @Published var gpsText = "Não registrado"
     @Published var elapsed = 0
     @Published var log: [String] = []
     private var records: [[String: Any]] = []
@@ -48,8 +45,6 @@ import CoreLocation
     private var sessionID = UUID()
     private var startAt = 0.0
     private var duration = 1800
-    private let location = CLLocationManager()
-    private var position: CLLocation?
     private var alertTimes: [String: Double] = [:]
     private var wasIdleDisabled = false
     private var lastDrop = 0.0
@@ -62,7 +57,7 @@ import CoreLocation
     let profiles: [String: String] = ["Aves em voo":"1/1600–1/2500 s · Servo AF", "Aves pousadas":"1/640–1/1000 s", "Macro":"1/250 s ou mais rápido · f/5.6–f/11", "Paisagem":"ISO baixo · f/5.6–f/11", "Noturna":"Tripé · exposição manual", "Lentes manuais":"Ajuste à focal equivalente e movimento"]
 
     private override init() {
-        super.init(); location.delegate = self
+        super.init()
         interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
             Task { @MainActor in self?.audio.cancel(); self?.audioStatus = began ? "Áudio interrompido" : "Áudio disponível; próximo beep reativa" }
@@ -170,7 +165,10 @@ import CoreLocation
                     photos += 1; lastPhoto = path
                     FieldJournal.shared.recordPhoto(path: path, receivedAt: Date())
                     var info: [String: Any] = ["path":path]
-                    if let position, abs(position.timestamp.timeIntervalSinceNow) < 120 { info["gps"] = ["lat":position.coordinate.latitude,"lon":position.coordinate.longitude] }
+                    if let fix = FieldJournal.shared.lastLocation, fix.isFresh(at: Date()) {
+                        info["gps"] = ["lat": fix.latitude, "lon": fix.longitude, "accuracy": fix.horizontalAccuracy,
+                                       "sampledAt": fix.sampledAt.timeIntervalSince1970, "basis": "notification-receipt"]
+                    }
                     stamp("Arquivo", details: info)
                 }
                 CameraPhotoLibrary.shared.receive(paths: data["addedcontents"] as? [String] ?? [], baseline: baseline)
@@ -217,21 +215,6 @@ import CoreLocation
         let threshold = ["Aves em voo":1600,"Aves pousadas":640,"Macro":250][profile] ?? 0
         if tv.hasPrefix("1/"), let n = Int(tv.dropFirst(2)), n < threshold { alert("speed", "Velocidade abaixo da referência do perfil") }
     }
-    func getGPS() {
-        switch location.authorizationStatus {
-        case .notDetermined: location.requestWhenInUseAuthorization()
-        case .authorizedAlways, .authorizedWhenInUse: location.requestLocation()
-        default: gpsText = "Localização não autorizada"
-        }
-    }
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        Task { @MainActor in if self.location.authorizationStatus == .authorizedWhenInUse || self.location.authorizationStatus == .authorizedAlways { self.location.requestLocation() } }
-    }
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        Task { @MainActor in if let p = locations.last { self.position = p; self.gpsText = String(format:"%.5f, %.5f",p.coordinate.latitude,p.coordinate.longitude); self.stamp("GPS registrado", details:["lat":p.coordinate.latitude,"lon":p.coordinate.longitude,"accuracy":p.horizontalAccuracy]) } }
-    }
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { Task { @MainActor in self.gpsText = error.localizedDescription } }
-    func addNote() { let n = note.trimmingCharacters(in: .whitespacesAndNewlines); guard !n.isEmpty else { return }; stamp("Diário", details:["note":n,"gps":gpsText,"photo":lastPhoto ?? ""]); note = "" }
     func loadThumbnail() async {
         guard let lastPhoto, let base = lastBase, let url = URL(string:base.absoluteString+lastPhoto+"?kind=thumbnail") else { return }
         do { let (data, response) = try await session.data(from:url); guard let r = response as? HTTPURLResponse, (200...299).contains(r.statusCode), let img = UIImage(data:data) else { throw URLError(.cannotDecodeContentData) }; thumbnail = img }

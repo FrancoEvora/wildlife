@@ -9,6 +9,8 @@ struct AnalysisView: View {
     @State private var showZoom = false
     @State private var importing = false
     @State private var importError: String?
+    @State private var photoImportTask: Task<Void, Never>?
+    @State private var importGeneration = UUID()
     @State private var rgbHistogram = false
     @State private var lookupSelection: LookupSelection?
 
@@ -51,16 +53,31 @@ struct AnalysisView: View {
         .navigationTitle("Análise")
         .onChange(of: selection) { _, newSelection in
             guard let newSelection else { return }
-            Task {
-                importing = true
-                defer { importing = false }
+            photoImportTask?.cancel()
+            let token = UUID()
+            importGeneration = token
+            importing = true
+            photoImportTask = Task {
+                defer { if importGeneration == token { importing = false } }
                 do {
                     guard let data = try await newSelection.loadTransferable(type: Data.self) else {
-                        importError = "Não foi possível carregar esta foto."; return
+                        if importGeneration == token { importError = "Não foi possível carregar esta foto." }
+                        return
                     }
+                    try Task.checkCancellation()
+                    guard importGeneration == token else { return }
                     store.analyze(data: data, sourceName: "photos:" + (newSelection.itemIdentifier ?? UUID().uuidString))
-                } catch { importError = error.localizedDescription }
+                } catch {
+                    guard !Task.isCancelled, importGeneration == token else { return }
+                    importError = error.localizedDescription
+                }
             }
+        }
+        .onDisappear {
+            importGeneration = UUID()
+            photoImportTask?.cancel()
+            photoImportTask = nil
+            importing = false
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
             switch result {

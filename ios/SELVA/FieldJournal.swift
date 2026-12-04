@@ -88,6 +88,7 @@ private actor FieldJournalStore {
     private var segmentID = UUID()
     private var distanceAnchor: FieldCoordinate?
     private var awaitingTrailPermission = false
+    private var isOpening = false
     private var awaitingPositionPermission = false
     private var requestedTrailName = ""
     private var eventBuffer: [FieldEvent] = []
@@ -141,6 +142,9 @@ private actor FieldJournalStore {
     }
 
     private func restore() async {
+        guard !isReady, !isOpening else { return }
+        isOpening = true
+        defer { isOpening = false }
         do {
             let result = try await store.restore()
             current = result.0
