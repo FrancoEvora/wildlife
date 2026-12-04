@@ -2,7 +2,7 @@ name: Wildlife iOS
 on:
   workflow_dispatch:
   push:
-    branches: [wildlife-v2]
+    branches: [build/wildlife-v2-ios26]
     paths:
       - 'ios/**'
       - '.github/workflows/ios.yml'
@@ -13,7 +13,9 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 20
     defaults:
       run:
