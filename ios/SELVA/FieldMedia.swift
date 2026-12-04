@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Combine
 import AVFoundation
 import SoundAnalysis
@@ -178,12 +179,18 @@ private final class FieldSoundAnalysisJob: @unchecked Sendable {
         let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
         request.overlapFactor = 0.5
         try analyzer.add(request, withObserver: observer)
-        lock.lock(); self.analyzer = analyzer; let wasCanceled = canceled; lock.unlock()
+        let wasCanceled = lock.withLock {
+            self.analyzer = analyzer
+            return canceled
+        }
         guard !wasCanceled else { throw FieldMediaError.canceled }
         let finished: Bool = await withCheckedContinuation { continuation in
             analyzer.analyze { complete in continuation.resume(returning: complete) }
         }
-        lock.lock(); self.analyzer = nil; let wasCanceledAfter = canceled; lock.unlock()
+        let wasCanceledAfter = lock.withLock {
+            self.analyzer = nil
+            return canceled
+        }
         guard finished, !wasCanceledAfter else { throw FieldMediaError.canceled }
         return try observer.snapshot()
     }

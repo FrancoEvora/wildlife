@@ -274,7 +274,7 @@ private actor FieldJournalStore {
         locationStatus = "Trilha parada · GPS desligado"
         flushEventBuffer()
         persistCurrent()
-        await lastSaveTask?.value
+        _ = await lastSaveTask?.value
     }
 
     func requestPosition() {
@@ -413,7 +413,7 @@ private actor FieldJournalStore {
 
     func selectSession(_ id: UUID) async {
         if id == current?.id { selectedArchive = nil; return }
-        await lastSaveTask?.value
+        _ = await lastSaveTask?.value
         do { selectedArchive = try await store.read(id) }
         catch { storageStatus = "Não foi possível abrir esta saída: \(error.localizedDescription)" }
     }
@@ -424,7 +424,7 @@ private actor FieldJournalStore {
     private func exportSelected(gpx: Bool) async -> URL? {
         flushEventBuffer()
         persistCurrent()
-        await lastSaveTask?.value
+        _ = await lastSaveTask?.value
         guard let selected = displayedSession else { return nil }
         do { return try await store.export(selected, gpx: gpx) }
         catch { storageStatus = "Falha na exportação: \(error.localizedDescription)"; return nil }
