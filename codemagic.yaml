@@ -23,8 +23,13 @@ workflows:
           mkdir -p /tmp/xcodebuild_logs
           xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee /tmp/xcodebuild_logs/wildlife-check.log
           ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release-iphoneos/SELVA.app build/Wildlife-unsigned.app.zip
+          mkdir -p build/sideload/Payload
+          ditto build/Build/Products/Release-iphoneos/SELVA.app build/sideload/Payload/SELVA.app
+          (cd build/sideload && /usr/bin/zip -qry ../Wildlife.ipa Payload)
+          /usr/bin/unzip -tq build/Wildlife.ipa
     artifacts:
       - ios/build/Wildlife-unsigned.app.zip
+      - ios/build/Wildlife.ipa
       - /tmp/xcodebuild_logs/*.log
 
   wildlife-testflight:
