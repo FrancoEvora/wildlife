@@ -27,12 +27,14 @@ private struct FieldMapSegment: Identifiable {
 
 struct FieldJournalView: View {
     @ObservedObject private var journal = FieldJournal.shared
+    @ObservedObject private var guidance = TrailGuidanceController.shared
     @State private var position: MapCameraPosition = .automatic
     @State private var showNewEvent = false
     @State private var showHistory = false
     @State private var showNewJournal = false
     @State private var newName = ""
     @State private var selectedEvent: FieldEvent?
+    @State private var guidanceSession: FieldSession?
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var eventFilter = "Ocorrências"
@@ -70,6 +72,19 @@ struct FieldJournalView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if guidance.isGuiding, let reference = guidance.sourceSession {
+                        Button { guidanceSession = reference } label: {
+                            HStack {
+                                Image(systemName: "location.north.line.fill")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Retomar orientação").font(.headline)
+                                    Text(reference.name).font(.caption).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.fieldCard()
+                        }.buttonStyle(.plain)
+                    }
                     trailControls
                     mapPanel
                     eventList
@@ -88,10 +103,15 @@ struct FieldJournalView: View {
             .sheet(isPresented: $showNewEvent) { FieldEventForm(journal: journal) }
             .sheet(isPresented: $showHistory) { historySheet }
             .sheet(item: $selectedEvent) { event in FieldEventDetails(event: event) }
+            .sheet(item: $guidanceSession) { session in TrailGuidanceView(session: session) }
             .alert("Nova saída", isPresented: $showNewJournal) {
                 TextField("Nome da saída", text: $newName)
                 Button("Cancelar", role: .cancel) { }
-                Button("Criar") { Task { await journal.newJournal(name: newName); newName = ""; position = .automatic } }
+                Button("Criar") {
+                    Task {
+                        if await journal.newJournal(name: newName) { newName = ""; position = .automatic }
+                    }
+                }
             } message: { Text("A saída atual fica preservada no histórico.") }
             .onChange(of: session?.id) { _, _ in position = .automatic; exportURL = nil }
     }
@@ -133,9 +153,9 @@ struct FieldJournalView: View {
                 } label: {
                     Label(journal.isRecording ? "Parar trilha" : "Iniciar trilha", systemImage: journal.isRecording ? "stop.fill" : "location.fill")
                         .frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).disabled(!journal.isReady)
+                }.buttonStyle(.borderedProminent).disabled(!journal.isReady || journal.isChangingJournal)
                 Button { showNewEvent = true } label: { Label("Registrar", systemImage: "plus") }
-                    .buttonStyle(.bordered).disabled(!journal.isReady)
+                    .buttonStyle(.bordered).disabled(!journal.isReady || journal.isChangingJournal)
             }
             Text(journal.isRecording ? "O GPS registra o percurso inclusive com a tela bloqueada enquanto o iOS permitir a sessão. Pare a trilha ao terminar." : "Inicie o GPS para registrar o percurso e associar as próximas fotos à posição do iPhone.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -188,6 +208,17 @@ struct FieldJournalView: View {
                     } else { journal.requestPosition() }
                 } label: { Label("Minha posição", systemImage: "location") }
             }.font(.caption)
+            if let session, session.points.count > 1 {
+                Button { guidanceSession = session } label: {
+                    Label("Refazer esta trilha", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent)
+                    .disabled(isCurrent && journal.isRecording)
+                if isCurrent && journal.isRecording {
+                    Text("Pare a gravação desta trilha para usá-la como percurso de referência.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Text("Trilhas e registros ficam no iPhone. O mapa de fundo pode precisar de internet. O mapa exibe os marcadores mais recentes; a exportação inclui todos os registros.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
@@ -219,6 +250,10 @@ struct FieldJournalView: View {
                             if let species = event.speciesName { Text(species).font(.subheadline.italic()) }
                             if !event.note.isEmpty { Text(event.note).font(.caption).lineLimit(2).foregroundStyle(.secondary) }
                             if let path = event.photoPath { Text((path as NSString).lastPathComponent).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                            if let attachments = event.attachments, !attachments.isEmpty {
+                                Label("\(attachments.count) anexo(s)", systemImage: "paperclip")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(event.coordinate.map { "GPS ±\(Int($0.horizontalAccuracy.rounded())) m" } ?? "Sem posição GPS recente")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
@@ -242,7 +277,8 @@ struct FieldJournalView: View {
             if exporting { ProgressView("Preparando arquivo…").font(.caption) }
             if let exportURL { ShareLink(item: exportURL) { Label("Compartilhar arquivo", systemImage: "square.and.arrow.up") } }
             Text(journal.storageStatus).font(.caption2).foregroundStyle(.secondary)
-            Button("Criar nova saída") { showNewJournal = true }.disabled(journal.isRecording || !journal.isReady)
+            Button("Criar nova saída") { showNewJournal = true }
+                .disabled(journal.isRecording || !journal.isReady || journal.isChangingJournal)
         }.fieldCard()
     }
 
@@ -291,6 +327,10 @@ private struct FieldEventForm: View {
     @State private var species = ""
     @State private var radius = 50.0
     @State private var attachPhoto = false
+    @State private var eventID = UUID()
+    @State private var isSaving = false
+    @State private var saveError: String?
+    @StateObject private var media = FieldMediaDraft()
 
     var body: some View {
         NavigationStack {
@@ -330,6 +370,12 @@ private struct FieldEventForm: View {
                         if attachPhoto { Text((path as NSString).lastPathComponent).font(.caption.monospaced()) }
                     }
                 }
+                FieldAttachmentPickerSection(model: media)
+                if let saveError {
+                    Section {
+                        Text(saveError).font(.caption).foregroundStyle(.orange)
+                    }
+                }
                 if kind == .safety || kind == .risk {
                     Section {
                         Text("Este registro fica no seu diário. Não envia um pedido de socorro nem alerta outras pessoas.")
@@ -337,18 +383,34 @@ private struct FieldEventForm: View {
                     }
                 }
             }
+            .disabled(isSaving)
             .navigationTitle("Registrar no campo")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }.disabled(isSaving)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salvar") {
-                        journal.addEvent(kind: kind, severity: (kind == .risk || kind == .safety) ? severity : .information,
-                            note: note, radiusMeters: radius, speciesName: kind == .sighting ? species : nil,
-                            photoPath: attachPhoto ? journal.latestPhotoPath : nil)
-                        dismiss()
-                    }.disabled(!journal.isReady)
+                        isSaving = true
+                        saveError = nil
+                        Task {
+                            guard await media.prepareForSave() else { isSaving = false; return }
+                            let saved = await journal.addEvent(id: eventID, kind: kind,
+                                severity: (kind == .risk || kind == .safety) ? severity : .information,
+                                note: note, radiusMeters: radius, speciesName: kind == .sighting ? species : nil,
+                                photoPath: attachPhoto ? journal.latestPhotoPath : nil,
+                                attachments: media.attachments)
+                            isSaving = false
+                            if saved { media.markCommitted(); dismiss() }
+                            else {
+                                saveError = "O registro está retido no diário, mas não foi possível confirmar a gravação no disco. Os anexos foram conservados. Tente Salvar novamente. " + journal.storageStatus
+                            }
+                        }
+                    }.disabled(!journal.isReady || journal.isChangingJournal || isSaving || media.isBusy || media.isRecording)
                 }
             }
+            .interactiveDismissDisabled(isSaving || media.isRecording || media.isBusy)
+            .onDisappear { media.cancelDraft() }
         }.tint(Color(red: 0.85, green: 0.06, blue: 0.08))
     }
 }
@@ -375,6 +437,7 @@ private struct FieldEventDetails: View {
                     } else { Text("Não havia uma posição GPS recente e com precisão suficiente neste registro.") }
                     Text(event.locationBasis).font(.caption).foregroundStyle(.secondary)
                 }
+                FieldAttachmentsView(attachments: event.attachments ?? [])
             }.navigationTitle("Detalhes")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { dismiss() } } }
         }

@@ -78,6 +78,7 @@ private actor FieldJournalStore {
     @Published private(set) var history: [FieldSessionSummary] = []
     @Published private(set) var isRecording = false
     @Published private(set) var isReady = false
+    @Published private(set) var isChangingJournal = false
     @Published private(set) var lastLocation: FieldCoordinate?
     @Published private(set) var locationStatus = "GPS desligado"
     @Published private(set) var storageStatus = "Abrindo diário…"
@@ -96,7 +97,7 @@ private actor FieldJournalStore {
     private var pendingPhotos: [(String, Date)] = []
     private var eventFlushTask: Task<Void, Never>?
     private var saveTimer: Task<Void, Never>?
-    private var lastSaveTask: Task<Void, Never>?
+    private var lastSaveTask: Task<Bool, Never>?
     private var lastSaveDate = Date.distantPast
     private var backgroundObserver: NSObjectProtocol?
     private var foregroundObserver: NSObjectProtocol?
@@ -182,27 +183,38 @@ private actor FieldJournalStore {
         }
     }
 
-    func newJournal(name: String = "") async {
-        guard isReady, !isRecording else { return }
+    @discardableResult func newJournal(name: String = "") async -> Bool {
+        guard isReady, !isRecording, !isChangingJournal else { return false }
+        isChangingJournal = true
+        defer {
+            isChangingJournal = false
+            let queued = pendingPhotos
+            pendingPhotos.removeAll(keepingCapacity: false)
+            for (path, time) in queued { recordPhoto(path: path, receivedAt: time) }
+        }
         flushEventBuffer()
         saveTimer?.cancel(); saveTimer = nil
         if var old = current {
             old.endedAt = Date(); old.updatedAt = Date(); old.wasRecording = false
-            enqueueSave(old, currentID: nil)
+            // Keep the previous journal current until both durable writes succeed.
+            guard await enqueueSave(old, currentID: old.id).value else { return false }
         }
         let now = Date()
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
-        current = FieldSession(name: clean.isEmpty ? defaultName(now) : clean, startedAt: now, updatedAt: now)
+        let next = FieldSession(name: clean.isEmpty ? defaultName(now) : clean, startedAt: now, updatedAt: now)
+        guard await enqueueSave(next, currentID: next.id).value else { return false }
+        current = next
         selectedArchive = nil
         photoKeys.removeAll(keepingCapacity: true)
         segmentID = UUID()
         distanceAnchor = nil
-        persistCurrent()
-        await lastSaveTask?.value
+        lastSaveDate = Date()
+        storageStatus = "Nova saída salva no iPhone"
+        return true
     }
 
     func startTrail(name: String = "") {
-        guard isReady, !isRecording else { return }
+        guard isReady, !isRecording, !isChangingJournal else { return }
         guard UIApplication.shared.applicationState == .active else {
             locationStatus = "Abra o Wildlife para iniciar o GPS da trilha."
             return
@@ -221,6 +233,10 @@ private actor FieldJournalStore {
     }
 
     private func beginTracking() {
+        guard !isChangingJournal else {
+            locationStatus = "Aguarde a nova saída ser salva para iniciar o GPS."
+            return
+        }
         guard UIApplication.shared.applicationState == .active else {
             awaitingTrailPermission = true
             locationStatus = "GPS autorizado · aguardando o Wildlife voltar à tela."
@@ -276,7 +292,7 @@ private actor FieldJournalStore {
 
     // Called by CameraSession after audio scheduling. No encoding, disk I/O or map rebuild here.
     func recordPhoto(path: String, receivedAt: Date = Date()) {
-        guard isReady else {
+        guard isReady, !isChangingJournal else {
             if pendingPhotos.count < 5_000 { pendingPhotos.append((path, receivedAt)) }
             return
         }
@@ -290,22 +306,33 @@ private actor FieldJournalStore {
         scheduleEventFlush()
     }
 
-    func addEvent(kind: FieldEventKind, severity: FieldSeverity, note: String,
-                  radiusMeters: Double? = nil, speciesName: String? = nil, photoPath: String? = nil) {
-        guard isReady, kind != .photo else { return }
+    func addEvent(id: UUID = UUID(), kind: FieldEventKind, severity: FieldSeverity, note: String,
+                  radiusMeters: Double? = nil, speciesName: String? = nil, photoPath: String? = nil,
+                  attachments: [FieldAttachment] = []) async -> Bool {
+        guard isReady, !isChangingJournal, kind != .photo else { return false }
         ensureCurrent()
-        let now = Date()
-        let fix = lastLocation.flatMap { $0.isFresh(at: now) ? $0 : nil }
+        flushEventBuffer()
+        // Retrying a failed disk save updates the same event rather than duplicating it.
+        let existing = current?.events.first(where: { $0.id == id })
+        let now = existing?.timestamp ?? Date()
+        let fix = existing?.coordinate ?? lastLocation.flatMap { $0.isFresh(at: now) ? $0 : nil }
         let species = speciesName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        eventBuffer.append(FieldEvent(kind: kind, severity: severity, timestamp: now, coordinate: fix,
+        let event = FieldEvent(id: id, kind: kind, severity: severity, timestamp: now, coordinate: fix,
             note: String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4_000)),
             photoPath: photoPath,
             radiusMeters: kind == .risk ? min(1_000, max(0, radiusMeters ?? 50)) : nil,
             speciesName: (species?.isEmpty == false) ? String(species!.prefix(200)) : nil,
-            locationBasis: "Posição do iPhone no registro manual"))
+            locationBasis: "Posição do iPhone no registro manual", attachments: attachments.isEmpty ? nil : attachments)
+        if let index = current?.events.firstIndex(where: { $0.id == id }) {
+            current?.events[index] = event
+            current?.updatedAt = Date()
+        } else {
+            eventBuffer.append(event)
+        }
         selectedArchive = nil
         flushEventBuffer()
-        persistCurrent()
+        guard let task = persistCurrent() else { return false }
+        return await task.value
     }
 
     private func scheduleEventFlush() {
@@ -354,26 +381,32 @@ private actor FieldJournalStore {
         }
     }
 
-    private func persistCurrent() {
+    @discardableResult private func persistCurrent() -> Task<Bool, Never>? {
         saveTimer?.cancel(); saveTimer = nil
-        guard let snapshot = current else { return }
+        guard !isChangingJournal, let snapshot = current else { return nil }
         lastSaveDate = Date()
-        enqueueSave(snapshot, currentID: snapshot.id)
+        return enqueueSave(snapshot, currentID: snapshot.id)
     }
 
-    private func enqueueSave(_ snapshot: FieldSession, currentID: UUID?) {
+    @discardableResult private func enqueueSave(_ snapshot: FieldSession, currentID: UUID?) -> Task<Bool, Never> {
         let previous = lastSaveTask
         let storage = store
-        lastSaveTask = Task { [weak self] in
-            await previous?.value
+        let task = Task { [weak self] in
+            _ = await previous?.value
             do {
                 let summaries = try await storage.save(snapshot, currentID: currentID)
                 self?.history = summaries
                 if self?.current?.id == snapshot.id {
                     self?.storageStatus = "Salvo no iPhone às " + Date().formatted(date: .omitted, time: .standard)
                 }
-            } catch { self?.storageStatus = "Falha ao salvar o diário: \(error.localizedDescription)" }
+                return true
+            } catch {
+                self?.storageStatus = "Falha ao salvar o diário: \(error.localizedDescription)"
+                return false
+            }
         }
+        lastSaveTask = task
+        return task
     }
 
     func showCurrent() { selectedArchive = nil }

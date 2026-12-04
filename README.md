@@ -11,17 +11,17 @@ Aplicativo nativo para iPhone que acompanha a Canon EOS R5 pela rede local e re�
 
 O nome exibido no iPhone é **Wildlife**. O identificador Apple continua `br.com.selva.pro`, e o projeto/esquema interno continua `SELVA`, preservando a configuração de instalação existente.
 
-## Wildlife 2.0
+## Wildlife 2.1
 
 | Área | Funções |
 | --- | --- |
-| Sessão | Rajada estimada, telemetria, três timbres, alertas e solicitação de execução com a tela bloqueada. |
+| Sessão | Rajada estimada, telemetria, quatro timbres, prévia de rajada, alertas e solicitação de execução com a tela bloqueada. |
 | Câmera | Consulta das capacidades CCAPI, seleção de valores, aplicação dos ajustes e confirmação por releitura. |
 | Fotos | Navegação do cartão, seleção, transferência automática após pausa, originais e JPEGs de visualização. |
-| Campo | Trilha GPS, pontos de fotos, avistamentos, ocorrências, áreas de risco, histórico, GPX e JSON. |
+| Campo | Trilha GPS, orientação de ida/volta, pontos de fotos, ocorrências, riscos, fotos do iPhone, gravações e classificação de sons, GPX e JSON. |
 | Análise | Histogramas RGB/luminância, extremos tonais, detalhe aparente, assunto, consulta visual Apple e caderno de espécies. |
 
-A versão 1.0 usada com sucesso no iPhone foi preservada na branch **`stable/wildlife-1.0`**. A implementação da 2.0 é desenvolvida e compilada em **`wildlife-v2`** antes de atualizar a `main`. O núcleo de cadência original foi mantido.
+A versão 1.0 usada com sucesso no iPhone foi preservada na branch **`stable/wildlife-1.0`** e a 2.0 em **`stable/wildlife-2.0`**. As atualizações são desenvolvidas e compiladas em **`wildlife-v2`** antes de atualizar a `main`. O núcleo de cadência original foi mantido.
 
 ## Gerar o IPA para Windows e Sideloadly
 

@@ -28,11 +28,21 @@ struct SoundSettingsView: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(preferences.selected == sound ? .isSelected : [])
             }
-            Button { session.preview() } label: {
-                Label("Ouvir três disparos", systemImage: "speaker.wave.2.fill")
+            HStack {
+                Button { session.preview() } label: {
+                    Label("Três disparos", systemImage: "speaker.wave.2.fill")
+                }
+                Button { session.preview(burst: true) } label: {
+                    Label("Ouvir rajada", systemImage: "waveform.path")
+                }
             }
             .buttonStyle(.bordered)
+            .disabled(session.active)
+            Text("A prévia de rajada reproduz oito sons na cadência selecionada. Pause a sessão para ouvir as prévias.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("O ritmo acompanha a estimativa do contador da câmera. A opção mecânica usa um disparo gravado, sobreposto em rajadas; não altera o obturador da sua R5.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("A rajada esportiva tem timbre próprio sintetizado, inspirado na resposta curta de um obturador eletrônico. Não é uma gravação oficial da Canon R1.")
                 .font(.caption).foregroundStyle(.secondary)
             Link("Gravação: chrisvink / Freesound · CC0", destination: URL(string: "https://freesound.org/people/chrisvink/sounds/270435/")!)
                 .font(.caption2)

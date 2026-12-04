@@ -34,6 +34,18 @@ func runFieldCoreChecks() {
     let restored = try! JSONDecoder().decode(FieldSession.self, from: encoded)
     precondition(restored.events.count == 2 && restored.events[1].coordinate == nil)
     precondition(restored.points[0].segmentID != restored.points[1].segmentID)
+    precondition(restored.events.allSatisfy { $0.attachments == nil }, "Journals without attachment keys must decode unchanged")
+    let clip = FieldAttachment(kind: .audio, createdAt: now, durationSeconds: 4.2,
+        soundLabels: [FieldSoundLabel(identifier: "bird", confidence: 0.8, offsetSeconds: 1, durationSeconds: 2)])
+    precondition(clip.hasSafeFilename)
+    var tampered = clip; tampered.relativeFilename = "../../private.m4a"
+    precondition(!tampered.hasSafeFilename, "Imported journal metadata must never select arbitrary local paths")
+    tampered.relativeFilename = UUID().uuidString + ".m4a"
+    precondition(!tampered.hasSafeFilename, "Attachment paths must agree with their own UUID")
+    trip.events[0].attachments = [clip]
+    let withMedia = try! JSONDecoder().decode(FieldSession.self, from: JSONEncoder().encode(trip))
+    precondition(withMedia.events[0].attachments?.first == clip, "Media labels and association must survive journal persistence")
+    precondition(FieldMath.gpx(trip).contains(clip.relativeFilename), "GPX should retain a reference to attached media")
     print("Field journal: distance, GPS freshness, RAW/JPEG identity, GPX and persistence checks passed")
 }
 

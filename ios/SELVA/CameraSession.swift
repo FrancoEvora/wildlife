@@ -16,6 +16,7 @@ import BackgroundTasks
     @Published var voice = false
     @Published var profile = "Aves em voo"
     @Published var active = false
+    @Published private(set) var isPreviewing = false
     @Published var status = "Desconectado"
     @Published var backgroundStatus = "Não solicitado"
     @Published var audioStatus = "Pronto"
@@ -39,6 +40,7 @@ import BackgroundTasks
     @Published var log: [String] = []
     private var records: [[String: Any]] = []
     private var worker: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
     private var audio = BeepAudio()
     private var bgTask: BGContinuedProcessingTask?
     private var bgIdentifier: String?
@@ -71,14 +73,46 @@ import BackgroundTasks
         records.append(entry)
         if records.count > 20000 { records.removeFirst(records.count-20000) }
     }
-    func preview() {
-        do { audio.volume = Float(volume); try audio.prepare(); let t = ProcessInfo.processInfo.systemUptime; audio.schedule([t,t+0.26,t+0.52]); audioStatus = "Prévia agendada"; if !active { let id = sessionID; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !self.active && self.sessionID == id { self.audio.stop() } } } }
-        catch { audioStatus = error.localizedDescription }
+    func preview(burst: Bool = false) {
+        guard !active else { audioStatus = "Pause a sessão para ouvir uma prévia"; return }
+        guard !FieldAudioAccess.shared.isBusy else {
+            audioStatus = "Conclua a gravação, reprodução ou análise do som de campo"
+            return
+        }
+        previewTask?.cancel()
+        audio.cancel()
+        do {
+            audio.volume = Float(volume)
+            try audio.prepare()
+            isPreviewing = true
+            let now = ProcessInfo.processInfo.systemUptime
+            let count = burst ? 8 : 3
+            let interval = burst ? 1.0 / Double(max(1, min(20, fps))) : 0.26
+            audio.schedule((0..<count).map { now + Double($0) * interval })
+            audioStatus = burst ? "Prévia da rajada agendada" : "Prévia de três disparos agendada"
+            let id = sessionID
+            previewTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64((Double(count - 1) * interval + 0.30) * 1_000_000_000))
+                guard !Task.isCancelled, let self, !self.active, self.sessionID == id else { return }
+                self.audio.stop()
+                self.isPreviewing = false
+                self.previewTask = nil
+            }
+        } catch {
+            isPreviewing = false
+            audio.stop()
+            audioStatus = error.localizedDescription
+        }
     }
     func start() {
         guard !active else { return }
+        guard !FieldAudioAccess.shared.isBusy else {
+            status = "Conclua a gravação, reprodução ou análise do som de campo"
+            return
+        }
         guard !CameraControl.shared.busy else { status = "Aguarde a conclusão dos ajustes da câmera"; return }
         guard let base = localCameraURL(address) else { status = "Informe IP local e porta válidos"; return }
+        previewTask?.cancel(); previewTask = nil; isPreviewing = false
         CameraControl.shared.configure(base: base)
         CameraPhotoLibrary.shared.beginSession(base: base)
         lastBase = base; UserDefaults.standard.set(address, forKey: "cameraAddress")

@@ -3,13 +3,14 @@ import Foundation
 import Combine
 
 enum ShutterSound: String, CaseIterable, Identifiable {
-    case classicBeep, softBeep, mechanical
+    case classicBeep, softBeep, mechanical, sportBurst
     var id: String { rawValue }
     var title: String {
         switch self {
         case .classicBeep: return "Beep original"
         case .softBeep: return "Beep grave"
         case .mechanical: return "Obturador mecânico"
+        case .sportBurst: return "Rajada esportiva (tipo R1)"
         }
     }
     var detail: String {
@@ -17,9 +18,16 @@ enum ShutterSound: String, CaseIterable, Identifiable {
         case .classicBeep: return "1500 Hz · 24 ms · som da versão já validada"
         case .softBeep: return "900 Hz · 20 ms · mais grave e curto"
         case .mechanical: return "Gravação real de uma Canon 5D, repetida na cadência estimada"
+        case .sportBurst: return "Timbre sintetizado · 22 ms · cadência estimada"
         }
     }
-    var icon: String { self == .mechanical ? "camera.aperture" : "waveform" }
+    var icon: String {
+        switch self {
+        case .mechanical: return "camera.aperture"
+        case .sportBurst: return "square.stack.3d.down.right.fill"
+        default: return "waveform"
+        }
+    }
 }
 
 @MainActor final class SoundPreferences: ObservableObject {
@@ -87,6 +95,44 @@ enum ShutterSound: String, CaseIterable, Identifiable {
                 throw AudioSampleError.invalid
             }
             try file.read(into: sample)
+            result = sample
+        } else if sound == .sportBurst {
+            // Original synthesized double impulse, not a recording supplied by Canon.
+            // 22 ms leaves space between pulses at the existing 20 sounds/s limit.
+            let count = 1056
+            guard let sample = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+                  let values = sample.floatChannelData?[0] else { throw AudioSampleError.invalid }
+            sample.frameLength = AVAudioFrameCount(count)
+            var seed: UInt32 = 0x5A17C0DE
+            var filteredNoise = 0.0
+            var rendered = [Double](repeating: 0, count: count)
+            func impulse(_ time: Double, attack: Double, decay: Double) -> Double {
+                guard time >= 0 else { return 0 }
+                return min(1, time / attack) * exp(-time / decay)
+            }
+            for i in 0..<count {
+                let t = Double(i) / 48000
+                seed = 1664525 &* seed &+ 1013904223
+                let noise = Double(seed) / Double(UInt32.max) * 2 - 1
+                // Low-pass the transient so the burst stays dry rather than shrill.
+                filteredNoise += 0.24 * (noise - filteredNoise)
+                let first = impulse(t, attack: 0.00065, decay: 0.0032)
+                let secondTime = t - 0.0075
+                let second = impulse(secondTime, attack: 0.0006, decay: 0.0025)
+                let body = sin(2 * .pi * (1080 * t - 18000 * t * t))
+                let returnClick = sin(2 * .pi * (1320 * secondTime - 20000 * secondTime * secondTime))
+                let release = min(1, Double(count - 1 - i) / 96)
+                rendered[i] = release * (first * (0.62 * filteredNoise + 0.38 * body)
+                    + 0.64 * second * (0.68 * filteredNoise + 0.32 * returnClick))
+            }
+            let mean = rendered.reduce(0, +) / Double(count)
+            for i in 0..<count {
+                let edge = min(1, Double(i) / 24) * min(1, Double(count - 1 - i) / 96)
+                rendered[i] = (rendered[i] - mean) * edge
+            }
+            let peak = rendered.map { abs($0) }.max() ?? 1
+            let gain = peak > 0 ? 0.60 / peak : 0
+            for i in 0..<count { values[i] = Float(rendered[i] * gain) }
             result = sample
         } else {
             let hz = sound == .classicBeep ? 1500.0 : 900.0

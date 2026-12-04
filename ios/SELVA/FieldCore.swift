@@ -73,6 +73,8 @@ struct FieldEvent: Codable, Identifiable, Sendable {
     var speciesName: String?
     // Photo timestamps are phone receipt times, not exposure times.
     var locationBasis: String
+    // Optional so journals written before 2.1 continue to decode unchanged.
+    var attachments: [FieldAttachment]? = nil
 }
 
 struct FieldSession: Codable, Identifiable, Sendable {
@@ -147,7 +149,8 @@ enum FieldMath {
         for event in session.events {
             guard let p = event.coordinate, p.isValid else { continue }
             let radius = event.radiusMeters.map { "Raio de atenção: \(Int($0)) m" } ?? ""
-            let details = [event.note, event.speciesName ?? "", event.photoPath ?? "", event.locationBasis,
+            let media = (event.attachments ?? []).map { $0.relativeFilename }.joined(separator: ", ")
+            let details = [event.note, event.speciesName ?? "", event.photoPath ?? "", media, event.locationBasis,
                            event.severity.title, radius,
                            "Precisão GPS ±\(Int(p.horizontalAccuracy.rounded())) m",
                            "GPS em \(stamp(p.sampledAt))"].filter { !$0.isEmpty }.joined(separator: " · ")

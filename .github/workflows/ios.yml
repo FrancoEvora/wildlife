@@ -22,7 +22,7 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
-      - name: Testar modelos de sessao, camera, campo e imagem
+      - name: Testar sessao, camera, campo, orientacao, anexos e imagem
         run: bash Scripts/test-core.sh
       - name: Preparar XcodeGen
         run: |

@@ -11,8 +11,14 @@ swiftc SELVA/Core.swift Tests/main.swift -o "$wildlife_test_dir/session"
 swiftc -D WILDLIFE_CORE_TESTS SELVA/CameraControl.swift Tests/Camera/main.swift -o "$wildlife_test_dir/camera"
 "$wildlife_test_dir/camera"
 
-swiftc SELVA/FieldCore.swift Tests/Field/main.swift -o "$wildlife_test_dir/field"
+swiftc SELVA/FieldMediaCore.swift SELVA/FieldCore.swift Tests/Field/main.swift -o "$wildlife_test_dir/field"
 "$wildlife_test_dir/field"
+
+swiftc SELVA/FieldMediaCore.swift SELVA/FieldCore.swift SELVA/TrailGuidance.swift Tests/TrailGuidance/main.swift -o "$wildlife_test_dir/trail-guidance"
+"$wildlife_test_dir/trail-guidance"
+
+swiftc SELVA/FieldMediaCore.swift Tests/FieldMedia/main.swift -o "$wildlife_test_dir/field-media"
+"$wildlife_test_dir/field-media"
 
 swiftc SELVA/ImageMetrics.swift Tests/ImageMetrics/main.swift -o "$wildlife_test_dir/image-metrics"
 "$wildlife_test_dir/image-metrics"

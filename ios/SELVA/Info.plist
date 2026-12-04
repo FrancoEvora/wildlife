@@ -55,6 +55,8 @@
 	<string>Registra sua trilha e a localização aproximada de fotos e ocorrências quando você inicia uma trilha ou solicita a posição. A trilha pode continuar com a tela bloqueada até você encerrá-la.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Salva no aplicativo Fotos as imagens que você selecionar ou habilitar para transferência automática da câmera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Grava sons do ambiente quando você toca em Gravar som para anexar a um registro de campo. O Wildlife só grava após sua autorização e seu comando.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

@@ -1,4 +1,4 @@
-# Wildlife 2.0 para iPhone
+# Wildlife 2.1 para iPhone
 
 Aplicativo SwiftUI para iOS 26 ou superior. Conecta-se à Canon pela CCAPI na rede local; não precisa de um servidor do Wildlife. O identificador continua **`br.com.selva.pro`**, o projeto e o esquema Xcode continuam **`SELVA`**, e o nome exibido é **Wildlife**.
 
@@ -14,19 +14,20 @@ Evite outro cliente consumindo simultaneamente a mesma fila de eventos CCAPI.
 
 ## Sessão e sons
 
-O padrão mantém **Acompanhar rajada**, 20 sons/s, volume de 85% e sessão de 30 minutos. O menu permite três beeps no início da rajada, um beep por atualização e silêncio. A prévia toca três sons.
+O padrão mantém **Acompanhar rajada**, 20 sons/s, volume de 85% e sessão de 30 minutos. O menu permite três beeps no início da rajada, um beep por atualização e silêncio. Há prévia de três disparos separados e de oito disparos na cadência escolhida.
 
 | Timbre | Comportamento |
 | --- | --- |
 | Beep original | 1500 Hz, 24 ms; padrão preservado da versão validada. |
 | Beep grave | 900 Hz, 20 ms. |
 | Obturador mecânico | Amostra real de Canon EOS 5D, repetida conforme a cadência estimada. |
+| Rajada esportiva (tipo R1) | Síntese original curta de 22 ms, com dois impulsos; não é uma gravação oficial da R1. |
 
 A amostra mecânica de 164 ms foi disponibilizada por **chrisvink** sob **CC0**. Não é uma gravação da R5. Fonte, licença e processamento estão em [`SELVA/Sounds/NOTICE.md`](SELVA/Sounds/NOTICE.md).
 
 O contador `recordable.recordableshots` é uma estimativa de capacidade; suas quedas são usadas como indício de captura. Não mede o instante físico da exposição. O núcleo limita a fila sonora a 150 ms e descarta sons atrasados. RAW e JPEG do mesmo nome contam como uma fotografia no monitor.
 
-O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 2.0 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
+O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 2.1 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
 
 ## Câmera: aplicar ajustes reais
 
@@ -62,7 +63,7 @@ Use **Analisar prévia** para uma revisão rápida. Originais JPEG/HEIF/PNG já 
 
 **Iniciar trilha** ativa o GPS de forma explícita. O percurso pode continuar com a tela bloqueada usando a permissão de localização do iOS, com indicador do sistema. **Parar trilha** desliga o acompanhamento do GPS. Uma nova saída preserva a anterior no histórico.
 
-As notificações de novos arquivos criam pontos fotográficos. A coordenada é a posição do **iPhone próxima do recebimento da notificação**, não um GPS medido na câmera durante a exposição. O registro conserva o horário e a precisão; posições com mais de 30 segundos ou precisão horizontal pior que 100 m não são associadas como atuais. Sem posição válida, a foto fica no diário sem coordenada.
+As notificações de novos arquivos criam pontos fotográficos automaticamente enquanto o monitoramento estiver ativo. A coordenada é a posição do **iPhone próxima do recebimento da notificação**, não um GPS medido na câmera durante a exposição. O registro conserva o horário e a precisão; posições com mais de 30 segundos ou precisão horizontal pior que 100 m não são associadas como atuais. Sem posição válida, a foto fica no diário sem coordenada. A associação fica no diário; o aplicativo não escreve coordenadas no RAW/JPEG original nem altera o cartão da câmera.
 
 Registros manuais incluem:
 
@@ -74,6 +75,24 @@ Registros manuais incluem:
 É possível indicar severidade, observações e associação à última foto. São registros pessoais; o app não envia alertas externos ou solicita socorro.
 
 O mapa mostra trilhas e marcadores recentes, enquanto **GPX** e **JSON** exportam os dados completos. O mapa de fundo pode precisar de internet; os registros GPS e o diário são locais. Uma lacuna longa de GPS inicia outro segmento para não desenhar um percurso fictício. Interrupções do app preservam os dados já salvos e exigem retomada explícita da trilha.
+
+### Refazer uma trilha salva
+
+Abra **Campo → Histórico**, escolha uma saída e toque em **Refazer esta trilha**. Escolha **Ida** ou **Volta** e depois **Iniciar orientação**. O aplicativo mostra o traçado salvo, rumo geográfico, distância até uma referência adiante, distância restante registrada, progresso e afastamento do percurso. Registros históricos de risco e segurança aparecem no mapa e podem ser consultados.
+
+A trilha de referência fica preservada. Quando não houver outra saída gravando, a orientação cria uma nova saída e solicita o GPS. Ao trocar de aba ou voltar ao diário, o progresso permanece ativo; **Retomar orientação** reabre o acompanhamento. **Encerrar orientação** não desliga o GPS: use **Parar trilha** em Campo ao terminar. Encerrar completamente o aplicativo exige iniciar a orientação novamente.
+
+O acompanhamento segue os pontos salvos, sem serviço de rotas, voz ou cálculo de atalhos. O rumo é relativo ao norte e não acompanha a orientação física do telefone. A leitura de GPS precisa estar recente, com precisão de até ±35 m; saltos incompatíveis não avançam o progresso. Lacunas de GPS permanecem separadas e exigem decisão explícita para orientar ao próximo trecho. O traçado não garante acesso ou condições atuais do terreno; o mapa de fundo pode precisar de internet.
+
+### Fotos do iPhone e sons nos registros
+
+Em **Campo → Registrar**, a seção **Fotos e sons** aceita até quatro anexos. **Anexar foto do iPhone** abre a seleção da Fototeca e cria uma cópia JPEG de até 2.048 px; a imagem original não é alterada. O local do registro continua sendo o GPS do iPhone no momento do registro, não o EXIF da foto selecionada.
+
+**Gravar som do ambiente** solicita acesso ao microfone apenas após o toque e salva até dois minutos em M4A. A gravação termina ao sair do aplicativo ou bloquear a tela. Cada anexo pode ser ouvido ou compartilhado. Para proteger a resposta sonora da câmera, pause sua sessão e aguarde a prévia antes de gravar, reproduzir ou classificar áudio de campo.
+
+**Identificar tipos de som** usa o classificador local Apple SoundAnalysis e registra sugestões gerais, como vocalização de ave, água ou vento, com scores e instantes. Esses rótulos não identificam a espécie. Para pesquisar espécies pelo canto, use **Compartilhar → Salvar em Arquivos** e **Identificar espécies no BirdNET**. O site oficial abre no navegador e exige escolher a gravação exportada; o Wildlife não envia áudio automaticamente nem importa os resultados. As sugestões precisam de conferência.
+
+As cópias dos anexos ficam no iPhone. JSON/GPX exportam suas referências e metadados, não incorporam o conteúdo dos JPEGs/M4As; compartilhe esses arquivos pelos detalhes do registro. Diários da 2.0 continuam legíveis sem anexos.
 
 ## Análise de imagens e espécies
 
@@ -121,7 +140,7 @@ xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk ip
 bash Scripts/package-ipa.sh
 ```
 
-Os testes puros cobrem a cadência existente, deduplicação RAW/JPEG, capacidades e caminhos CCAPI, GPS e GPX, persistência de modelos e medidas de imagem. A compilação iOS verifica as APIs e a interface. A confirmação com a câmera física continua necessária para controles, transferência sob carga, permissões e desempenho durante uma trilha.
+Os testes puros cobrem a cadência existente, deduplicação RAW/JPEG, capacidades e caminhos CCAPI, GPS/GPX, orientação com inversão/loops/lacunas/saltos, compatibilidade dos diários, caminhos de anexos e medidas de imagem. A compilação iOS verifica as APIs e a interface. A confirmação com a câmera física continua necessária para controles, transferência sob carga, permissões, gravação e desempenho durante uma trilha.
 
 ## Referências
 
@@ -131,5 +150,8 @@ Os testes puros cobrem a cadência existente, deduplicação RAW/JPEG, capacidad
 - [Apple: escala da avaliação estética](https://developer.apple.com/documentation/vision/vnimageaestheticsscoresobservation/overallscore)
 - [GBIF: API de espécies](https://techdocs.gbif.org/en/openapi/v1/species)
 - [Gravação mecânica e licença](https://freesound.org/people/chrisvink/sounds/270435/)
+- [Canon R1: obturador e aviso sonoro](https://cam.start.canon/en/C018/manual/html/UG-03_Shooting-1_0330.html)
+- [Apple: classificação de sons](https://developer.apple.com/documentation/soundanalysis/classifying-sounds-in-an-audio-file)
+- [BirdNET: identificação no navegador](https://birdnet.cornell.edu/demo/)
 
 Wildlife usa identidade própria e não possui afiliação oficial com a Canon.
