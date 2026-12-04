@@ -7,6 +7,8 @@ struct CameraControlsView: View {
     @ObservedObject private var control = CameraControl.shared
     @ObservedObject private var session = CameraSession.shared
     @State private var addressError: String?
+    @State private var confirmingApply = false
+    @State private var reviewedChanges: [CameraProfileChange] = []
 
     var body: some View {
         List {
@@ -52,11 +54,22 @@ struct CameraControlsView: View {
                     }
                 }
                 Section("Aplicar ajustes") {
+                    Text(profile).font(.headline)
+                    Text(cameraProfileSummary(profile)).font(.subheadline)
+                    Text(cameraProfileGuidance(profile)).font(.footnote).foregroundStyle(.secondary)
                     Button("Preparar perfil: \(profile)") { control.stageProfile(name: profile) }
                         .disabled(control.busy || session.active)
                     Text("O perfil preenche apenas valores aceitos pela câmera. Revise os ajustes e aplique abaixo.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Button { Task { await control.applySelection() } } label: {
+                    ForEach(control.pendingChanges) { change in
+                        LabeledContent(change.title,
+                            value: display(change.from, for: change.id) + " → " + display(change.to, for: change.id))
+                            .font(.caption)
+                    }
+                    Button {
+                        reviewedChanges = control.pendingChanges
+                        confirmingApply = !reviewedChanges.isEmpty
+                    } label: {
                         Label("Aplicar na câmera (\(control.pendingCount))", systemImage: "checkmark.circle.fill")
                             .frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
@@ -78,6 +91,14 @@ struct CameraControlsView: View {
         .scrollContentBackground(.hidden).background(Color.black)
         .task { _ = configure() }
         .onChange(of: address) { _, _ in _ = configure() }
+        .confirmationDialog("Aplicar os ajustes na câmera?", isPresented: $confirmingApply, titleVisibility: .visible) {
+            Button("Aplicar \(reviewedChanges.count) ajuste(s)") {
+                Task { await control.applySelection(reviewed: reviewedChanges) }
+            }
+            Button("Cancelar", role: .cancel) { }
+        } message: {
+            Text(reviewedChanges.map { $0.title + ": " + display($0.from, for: $0.id) + " → " + display($0.to, for: $0.id) }.joined(separator: "\n"))
+        }
     }
 
     private func configure() -> Bool {
@@ -100,6 +121,7 @@ struct CameraGalleryView: View {
     @ObservedObject private var library = CameraPhotoLibrary.shared
     @State private var scope = 0
     @State private var addressError: String?
+    @State private var selectedPhoto: CameraPhotoReference?
 
     private var shownFiles: [CameraFile] { scope == 0 ? library.entries : library.recent }
 
@@ -142,6 +164,8 @@ struct CameraGalleryView: View {
             }
 
             Section {
+                Text("Toque no olho para abrir a imagem e ampliar antes de transferir o original.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Picker("Origem", selection: $scope) {
                     Text("Cartão").tag(0)
                     Text("Recentes").tag(1)
@@ -191,22 +215,6 @@ struct CameraGalleryView: View {
                     ForEach(library.transfers) { record in transferRow(record) }
                 }
             }
-            if let image = library.previewImage, let path = library.previewPath {
-                Section(library.previewIsThumbnail ? "Miniatura" : "Visualização") {
-                    Image(uiImage: image).resizable().scaledToFit()
-                    Text((path as NSString).lastPathComponent).font(.caption.monospaced())
-                    Text("Imagem de visualização, com até 2.048 pixels no lado maior. A avaliação de nitidez se limita a esta resolução.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if let onAnalyze {
-                        Button { onAnalyze(image, (path as NSString).lastPathComponent, true) } label: {
-                            Label("Analisar imagem", systemImage: "chart.bar.xaxis")
-                        }
-                    }
-                    Button { if configure() { library.enqueue(paths: [path]) } } label: {
-                        Label("Transferir esta foto", systemImage: "square.and.arrow.down")
-                    }
-                }
-            }
             Section {
                 Text("Os arquivos locais ficam em Arquivos → No Meu iPhone → Wildlife → WildlifePhotos. RAW é preservado sem conversão ao transferir Original; a prévia e a importação no Fotos dependem do suporte do iPhone ao formato.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -215,6 +223,7 @@ struct CameraGalleryView: View {
         .scrollContentBackground(.hidden).background(Color.black)
         .task { _ = configure() }
         .onChange(of: address) { _, _ in _ = configure() }
+        .sheet(item: $selectedPhoto) { reference in CameraPhotoViewer(reference: reference) }
     }
 
     @ViewBuilder private func fileRow(_ file: CameraFile) -> some View {
@@ -237,7 +246,9 @@ struct CameraGalleryView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { Task { await library.loadPreview(path: file.path) } } label: {
+                Button {
+                    selectedPhoto = CameraPhotoReference(path: file.path, origin: localCameraURL(address)?.absoluteString)
+                } label: {
                     Image(systemName: "eye").frame(width: 32, height: 36)
                 }.buttonStyle(.borderless).accessibilityLabel("Abrir prévia de " + file.name)
             }
@@ -250,7 +261,9 @@ struct CameraGalleryView: View {
             if !record.detail.isEmpty { Text(record.detail).font(.caption).foregroundStyle(.secondary) }
             if let url = library.localURL(for: record) {
                 HStack {
-                    Button("Visualizar") { Task { await library.showLocal(record) } }.buttonStyle(.borderless)
+                    Button("Visualizar") {
+                        selectedPhoto = CameraPhotoReference(path: record.path, origin: record.origin, recordedAt: record.receivedAt)
+                    }.buttonStyle(.borderless)
                     Spacer()
                     ShareLink(item: url) { Label("Compartilhar", systemImage: "square.and.arrow.up") }
                         .buttonStyle(.borderless)

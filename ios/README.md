@@ -1,4 +1,4 @@
-# Wildlife 2.1 para iPhone
+# Wildlife 2.2 para iPhone
 
 Aplicativo SwiftUI para iOS 26 ou superior. Conecta-se à Canon pela CCAPI na rede local; não precisa de um servidor do Wildlife. O identificador continua **`br.com.selva.pro`**, o projeto e o esquema Xcode continuam **`SELVA`**, e o nome exibido é **Wildlife**.
 
@@ -27,7 +27,7 @@ A amostra mecânica de 164 ms foi disponibilizada por **chrisvink** sob **CC0**.
 
 O contador `recordable.recordableshots` é uma estimativa de capacidade; suas quedas são usadas como indício de captura. Não mede o instante físico da exposição. O núcleo limita a fila sonora a 150 ms e descarta sons atrasados. RAW e JPEG do mesmo nome contam como uma fotografia no monitor.
 
-O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 2.1 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
+O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 2.2 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
 
 ## Câmera: aplicar ajustes reais
 
@@ -36,13 +36,26 @@ Com a sessão pausada:
 1. Toque em **Consultar câmera**.
 2. O app lê os endpoints e valores `ability` disponibilizados pela câmera.
 3. Selecione os valores ou prepare um perfil.
-4. Revise e toque em **Aplicar na câmera**.
+4. Revise a lista de mudanças, toque em **Aplicar na câmera** e confirme os valores apresentados.
 
 São consultados velocidade, abertura, ISO, compensação de exposição, balanço de branco, avanço, operação/área AF e modo de exposição. A disponibilidade depende do modelo, firmware, lente e posição dos controles físicos. Itens sem permissão de escrita ficam desabilitados.
 
 Cada alteração faz uma nova leitura das opções, envia `PUT` e lê o valor de volta. O app informa quais alterações foram confirmadas. Se uma falhar, interrompe a sequência: as já confirmadas permanecem aplicadas. Não há repetição automática de comandos de escrita.
 
-Perfis são sugestões preparadas para revisão. Só usam valores anunciados pela câmera; não mudam silenciosamente o dial ou opções indisponíveis. Na aba Sessão, escolher um perfil organiza as referências dos alertas; a escrita é feita explicitamente na aba Câmera.
+Perfis são sugestões preparadas para revisão. Só usam valores anunciados pela câmera; não mudam silenciosamente o dial ou opções indisponíveis. Na aba Sessão, escolher um perfil organiza as referências dos alertas; **Revisar ajustes na câmera** leva à aba de aplicação. Preparar outro perfil descarta escolhas ainda não aplicadas e começa pelos valores lidos da câmera.
+
+| Perfil | Valores sugeridos, quando disponíveis |
+| --- | --- |
+| Aves em voo | 1/2000 s, ISO automático e Servo AF. |
+| Aves pousadas | 1/800 s e ISO automático. |
+| Macro | 1/250 s, f/8 e ISO automático. |
+| Paisagem | f/8 e ISO 100. |
+| Noturna | M, 1 s, f/8 e ISO 100 para cena estática com tripé. |
+| Lentes manuais | 1/800 s e ISO automático; foco e abertura ajustados na lente. |
+
+Esses valores são pontos de partida editáveis. O perfil Noturna não se destina a animais em movimento nem a astrofotografia. A troca para M só entra na revisão se for disponibilizada pela câmera. Quando aprovada, é aplicada primeiro; o Wildlife consulta novamente os controles antes dos demais ajustes já revisados. Se o novo modo liberar valores que antes estavam indisponíveis, prepare e revise o perfil novamente. Não são criados registros C1/C2/C3 na câmera.
+
+Grafias numéricas equivalentes, como f/8 e f/8.0, são reconhecidas, mas o comando sempre utiliza um valor que a câmera anunciou. Uma seleção alterada depois da revisão exige nova confirmação. O resultado informa individualmente os valores confirmados por leitura da câmera.
 
 ## Fotos: seleção e transferência automática
 
@@ -58,6 +71,16 @@ Na transferência automática, somente novos arquivos anunciados depois da refer
 Pausar a sessão pausa as transferências; é possível retomá-las pela aba Fotos. Fechar o app interrompe downloads pendentes; os concluídos e o histórico permanecem salvos. O app não apaga arquivos da câmera.
 
 Use **Analisar prévia** para uma revisão rápida. Originais JPEG/HEIF/PNG já salvos têm **Analisar original**, que lê o arquivo e os metadados antes de reduzir a imagem para processamento. RAW/CR3 pode exigir a prévia JPEG, conforme o suporte do decodificador do iPhone.
+
+### Abrir uma fotografia e ver antes de transferir
+
+Na aba **Fotos**, toque no olho ao lado de um arquivo. Em **Campo**, toque no marcador de câmera ou no registro fotográfico; o mesmo visualizador é aberto. Fotografias históricas também podem ser abertas no mapa da orientação de uma trilha salva. O visualizador permite ampliar, mover a imagem, consultar sua origem, compartilhar uma cópia local e abrir a análise.
+
+A busca começa pelas transferências existentes no iPhone, com o mesmo caminho completo e endereço CCAPI. Em seguida, procura uma prévia já guardada. Se não houver uma imagem legível, **Carregar prévia da câmera** consulta somente o JPEG de visualização ou a miniatura. O original só entra na fila quando você escolhe transferi-lo. Desligue a transferência automática se quiser escolher cada arquivo depois de visualizar.
+
+As prévias abertas podem permanecer disponíveis sem conexão. O armazenamento dessas cópias é limitado a 200 imagens e 150 MiB, removendo as menos recentemente usadas ao atingir o limite; isso não apaga originais transferidos nem diários. A imagem exibida é renderizada com até 4.096 px no lado maior; compartilhar um original local preserva seus bytes.
+
+Registros antigos sem endereço da câmera só abrem automaticamente uma cópia local quando a associação for única. Correspondências ambíguas são informadas; o nome isolado do arquivo não é usado para escolher outra fotografia. A origem registrada identifica um endereço CCAPI, não o número de série físico da câmera. Sem cópia local ou prévia guardada, é necessário conectar a câmera para consultar a imagem.
 
 ## Campo: trilhas, fotos e ocorrências
 

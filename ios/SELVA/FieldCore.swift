@@ -75,6 +75,8 @@ struct FieldEvent: Codable, Identifiable, Sendable {
     var locationBasis: String
     // Optional so journals written before 2.1 continue to decode unchanged.
     var attachments: [FieldAttachment]? = nil
+    // Optional for older journals. Identifies the camera endpoint that announced this file.
+    var photoOrigin: String? = nil
 }
 
 struct FieldSession: Codable, Identifiable, Sendable {
@@ -137,6 +139,13 @@ enum FieldMath {
         // RAW + JPEG of the same capture share a marker.
         let plain = path.components(separatedBy: "?").first ?? path
         return (plain as NSString).deletingPathExtension.lowercased()
+    }
+
+    static func photoRecordIdentity(path: String, origin: String?) -> String {
+        let file = photoIdentity(path)
+        let endpoint = (origin ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        return endpoint.isEmpty ? file : endpoint + "|" + file
     }
 
     static func gpx(_ session: FieldSession) -> String {

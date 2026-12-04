@@ -16,7 +16,7 @@ enum CameraTransferDestination: String, CaseIterable, Identifiable, Codable {
     var title: String { self == .files ? "Arquivos do Wildlife" : "Fotos do iPhone + cópia local" }
 }
 
-struct CameraTransfer: Identifiable, Codable {
+struct CameraTransfer: Identifiable, Codable, Sendable {
     var id = UUID()
     var path: String
     var origin: String
@@ -209,10 +209,108 @@ struct CameraTransfer: Identifiable, Codable {
         persist(); status = "Fila cancelada. Arquivos já salvos foram mantidos."
     }
     var queuedCount: Int { pending.count }
+    var currentOrigin: String? { client?.base.absoluteString }
     func localURL(for record: CameraTransfer) -> URL? {
-        guard let name = record.localName, name == (name as NSString).lastPathComponent else { return nil }
+        guard let name = record.localName, !name.isEmpty, name != ".", name != "..",
+              name == (name as NSString).lastPathComponent,
+              !name.contains("\\"), !name.unicodeScalars.contains(where: { $0.value < 32 }) else { return nil }
         let url = storageDirectory.appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
+        return url
+    }
+
+    func localCandidates(for reference: CameraPhotoReference) -> CameraPhotoLocalMatches {
+        let available = transfers.filter { localURL(for: $0) != nil }
+        let candidates = available.map { CameraPhotoMatchCandidate(id: $0.id, path: $0.path, origin: $0.origin) }
+        switch CameraPhotoMatching.resolve(reference, candidates: candidates) {
+        case .found(let ids, let origin):
+            let allowed = Set(ids)
+            let records = available.filter { allowed.contains($0.id) }.sorted { a, b in
+                func priority(_ value: CameraTransfer) -> Int {
+                    value.format == .original && !CameraFile(path: value.path).isRAW ? 0 : (value.format == .previewJPEG ? 1 : 2)
+                }
+                let left = priority(a), right = priority(b)
+                return left == right ? a.receivedAt > b.receivedAt : left < right
+            }
+            return CameraPhotoLocalMatches(records: records, origin: origin, ambiguous: false)
+        case .ambiguous: return CameraPhotoLocalMatches(records: [], origin: nil, ambiguous: true)
+        default: return CameraPhotoLocalMatches(records: [], origin: nil, ambiguous: false)
+        }
+    }
+
+    func cachedPhoto(for reference: CameraPhotoReference) async throws -> CameraPhotoAsset? {
+        try await CameraPhotoPreviewCache.shared.lookup(reference)
+    }
+
+    func cancelPhotoPreview() {
+        previewGeneration = UUID(); previewTask?.cancel(); previewTask = nil
+    }
+
+    /// Only JPEG display/thumbnail requests are used here; an original download is
+    /// a separate explicit transfer action, using the user's destination choice.
+    func requestPhotoPreview(_ reference: CameraPhotoReference,
+                             allowLegacyCurrentCamera: Bool = false) async throws -> CameraPhotoAsset {
+        let identity = try previewIdentity(reference, allowLegacyCurrentCamera: allowLegacyCurrentCamera)
+        guard let base = URL(string: identity.origin) else { throw CameraAPIError.invalidPath }
+        configure(base: base)
+        guard let client else { throw CameraAPIError.disconnected }
+        guard !isCapturing else { throw CameraAPIError.unavailable("Aguarde o fim da rajada e tente novamente. A prévia cede prioridade ao som do obturador.") }
+        guard !transferring else { throw CameraAPIError.unavailable("Há uma transferência em andamento. Aguarde a conclusão ou pause a fila na aba Fotos.") }
+        cancelPhotoPreview()
+        let token = generation, previewID = UUID(); previewGeneration = previewID
+        defer { if previewGeneration == previewID { previewTask = nil } }
+        var lastError: Error = CameraAPIError.invalidResponse
+        for kind in [CameraPreviewKind.display, .thumbnail] {
+            try Task.checkCancellation()
+            guard generation == token, previewGeneration == previewID, !isCapturing else { throw CancellationError() }
+            do {
+                let task = Task { try await client.download(identity.path, query: [URLQueryItem(name: "kind", value: kind.rawValue)]) }
+                previewTask = task
+                let temporary = try await task.value
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                guard generation == token, previewGeneration == previewID, !task.isCancelled, !isCapturing,
+                      selectedCameraOrigin == identity.origin else { throw CancellationError() }
+                let cached = try await CameraPhotoPreviewCache.shared.saveJPEG(temporary, identity: identity, kind: kind)
+                guard generation == token, previewGeneration == previewID, !isCapturing,
+                      selectedCameraOrigin == identity.origin else { throw CancellationError() }
+                var asset = cached
+                asset.source = kind == .thumbnail ? .cameraThumbnail : .cameraDisplay
+                return asset
+            } catch {
+                lastError = error
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+                if (error as? URLError) != nil { break }
+            }
+        }
+        throw lastError
+    }
+
+    @discardableResult func enqueue(reference: CameraPhotoReference, allowLegacyCurrentCamera: Bool = false) -> Bool {
+        do {
+            let identity = try previewIdentity(reference, allowLegacyCurrentCamera: allowLegacyCurrentCamera)
+            guard let base = URL(string: identity.origin) else { throw CameraAPIError.invalidPath }
+            configure(base: base)
+            enqueue(paths: [identity.path])
+            return true
+        } catch { status = error.localizedDescription; return false }
+    }
+
+    private var selectedCameraOrigin: String? {
+        CameraPhotoIdentity.normalizedOrigin(localCameraURL(CameraSession.shared.address)?.absoluteString)
+    }
+    private func previewIdentity(_ reference: CameraPhotoReference, allowLegacyCurrentCamera: Bool) throws -> CameraPhotoIdentity {
+        guard reference.isValid, let path = reference.canonicalPath else { throw CameraAPIError.invalidPath }
+        guard let selected = selectedCameraOrigin else { throw CameraAPIError.unavailable("Confira o endereço da câmera na aba Sessão.") }
+        if let expected = reference.canonicalOrigin {
+            guard selected == expected else {
+                throw CameraAPIError.unavailable("Esta foto foi registrada em \(expected). O endereço selecionado na aba Sessão é outro. As cópias locais continuam disponíveis.")
+            }
+        } else if !allowLegacyCurrentCamera {
+            throw CameraAPIError.unavailable("Este registro antigo não informa o endereço da câmera. Confirme a consulta ao endereço atual.")
+        }
+        guard let identity = CameraPhotoIdentity(path: path, origin: selected) else { throw CameraAPIError.invalidPath }
+        return identity
     }
     func loadPreview(path: String) async {
         guard let client, let valid = cameraContentPath(path, base: client.base), CameraFile(path: valid).isPhoto else { return }

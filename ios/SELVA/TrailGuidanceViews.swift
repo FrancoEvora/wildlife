@@ -81,7 +81,9 @@ struct TrailGuidanceView: View {
     @State private var confirmReplacement = false
     @State private var showRiskNote = false
     @State private var riskNote = ""
+    @State private var selectedCameraPhoto: CameraPhotoReference?
     private let risks: [FieldEvent]
+    private let cameraPhotos: [FieldEvent]
     private let accent = Color(red: 0.85, green: 0.06, blue: 0.08)
 
     private var guiding: Bool { controller.isGuiding && controller.sourceSession?.id == session.id }
@@ -95,6 +97,10 @@ struct TrailGuidanceView: View {
         risks = Array(session.events.filter {
             ($0.kind == .risk || $0.kind == .safety) && $0.coordinate?.isValid == true
         }.suffix(100))
+        cameraPhotos = Array(session.events.filter {
+            $0.kind == .photo && $0.coordinate?.isValid == true &&
+                $0.photoPath?.isEmpty == false
+        }.suffix(200))
         let controller = TrailGuidanceController.shared
         let direction = controller.isGuiding && controller.sourceSession?.id == session.id ? controller.direction : .forward
         let route = TrailRoute(session: session, direction: direction)
@@ -156,6 +162,9 @@ struct TrailGuidanceView: View {
         } message: {
             Text(riskNote)
         }
+        .sheet(item: $selectedCameraPhoto) { reference in
+            CameraPhotoViewer(reference: reference)
+        }
     }
 
     private var routeMap: some View {
@@ -183,6 +192,22 @@ struct TrailGuidanceView: View {
                                     .foregroundStyle(.black).padding(7)
                                     .background(riskColor(event), in: Circle())
                             }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                ForEach(cameraPhotos) { event in
+                    if let fix = event.coordinate, let path = event.photoPath {
+                        Annotation("Foto", coordinate: mapCoordinate(fix)) {
+                            Button {
+                                selectedCameraPhoto = CameraPhotoReference(path: path,
+                                    origin: event.photoOrigin, recordedAt: event.timestamp)
+                            } label: {
+                                Image(systemName: "camera.fill").font(.caption.bold())
+                                    .foregroundStyle(.black).frame(width: 36, height: 36)
+                                    .background(Color.cyan, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Abrir foto " + (path as NSString).lastPathComponent)
                         }
                     }
                 }
@@ -217,6 +242,10 @@ struct TrailGuidanceView: View {
             }.font(.caption)
             if !risks.isEmpty {
                 Text("O mapa mostra até 100 registros anteriores de risco e segurança. Toque no marcador para ler a observação; ela não confirma as condições atuais.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !cameraPhotos.isEmpty {
+                Text("Até 200 fotos anteriores aparecem em azul. Toque na câmera para abrir a imagem. O ponto usa a posição do iPhone próxima do recebimento da notificação.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

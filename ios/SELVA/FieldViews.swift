@@ -34,6 +34,7 @@ struct FieldJournalView: View {
     @State private var showNewJournal = false
     @State private var newName = ""
     @State private var selectedEvent: FieldEvent?
+    @State private var selectedPhoto: CameraPhotoReference?
     @State private var guidanceSession: FieldSession?
     @State private var exportURL: URL?
     @State private var exporting = false
@@ -103,6 +104,7 @@ struct FieldJournalView: View {
             .sheet(isPresented: $showNewEvent) { FieldEventForm(journal: journal) }
             .sheet(isPresented: $showHistory) { historySheet }
             .sheet(item: $selectedEvent) { event in FieldEventDetails(event: event) }
+            .sheet(item: $selectedPhoto) { reference in CameraPhotoViewer(reference: reference) }
             .sheet(item: $guidanceSession) { session in TrailGuidanceView(session: session) }
             .alert("Nova saída", isPresented: $showNewJournal) {
                 TextField("Nome da saída", text: $newName)
@@ -180,13 +182,17 @@ struct FieldJournalView: View {
                                 .foregroundStyle(event.markerColor.opacity(0.18))
                         }
                         Annotation(event.kind.title, coordinate: coordinate.mapCoordinate) {
-                            Button { selectedEvent = event } label: {
+                            Button { openEvent(event) } label: {
                                 Image(systemName: event.kind.symbol)
                                     .font(.caption.bold())
                                     .foregroundStyle(Color.black)
                                     .padding(8)
                                     .background(event.markerColor, in: Circle())
                             }.buttonStyle(.plain)
+                                .accessibilityLabel(event.photoPath.map { "Abrir foto " + ($0 as NSString).lastPathComponent } ?? event.kind.title)
+                                .contextMenu {
+                                    Button("Detalhes do registro") { selectedEvent = event }
+                                }
                         }
                     }
                 }
@@ -239,7 +245,7 @@ struct FieldJournalView: View {
                     .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 10)
             }
             ForEach(displayedEvents) { event in
-                Button { selectedEvent = event } label: {
+                Button { openEvent(event) } label: {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: event.kind.symbol).foregroundStyle(event.markerColor).frame(width: 25)
                         VStack(alignment: .leading, spacing: 4) {
@@ -261,6 +267,7 @@ struct FieldJournalView: View {
                         Text(event.timestamp.formatted(date: .omitted, time: .shortened)).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }.padding(.vertical, 5)
                 }.buttonStyle(.plain)
+                    .contextMenu { Button("Detalhes do registro") { selectedEvent = event } }
             }
             if (session?.events.count ?? 0) > 150 { Text("Lista com até 150 registros recentes por categoria. Exporte o diário para acessar o conjunto completo.").font(.caption2).foregroundStyle(.secondary) }
         }.fieldCard()
@@ -308,6 +315,13 @@ struct FieldJournalView: View {
         Task {
             exportURL = gpx ? await journal.exportSelectedGPX() : await journal.exportSelectedJSON()
             exporting = false
+        }
+    }
+    private func openEvent(_ event: FieldEvent) {
+        if event.kind == .photo, let path = event.photoPath {
+            selectedPhoto = CameraPhotoReference(path: path, origin: event.photoOrigin, recordedAt: event.timestamp)
+        } else {
+            selectedEvent = event
         }
     }
     private func fieldMetric(_ title: String, _ value: String) -> some View {
@@ -399,6 +413,7 @@ private struct FieldEventForm: View {
                                 severity: (kind == .risk || kind == .safety) ? severity : .information,
                                 note: note, radiusMeters: radius, speciesName: kind == .sighting ? species : nil,
                                 photoPath: attachPhoto ? journal.latestPhotoPath : nil,
+                                photoOrigin: attachPhoto ? journal.latestPhotoOrigin : nil,
                                 attachments: media.attachments)
                             isSaving = false
                             if saved { media.markCommitted(); dismiss() }
@@ -418,6 +433,7 @@ private struct FieldEventForm: View {
 private struct FieldEventDetails: View {
     let event: FieldEvent
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedPhoto: CameraPhotoReference?
     var body: some View {
         NavigationStack {
             List {
@@ -426,7 +442,12 @@ private struct FieldEventDetails: View {
                     Text(event.timestamp.formatted(date: .abbreviated, time: .standard))
                     if !event.note.isEmpty { Text(event.note).textSelection(.enabled) }
                     if let species = event.speciesName { Text("Identificação informada: " + species).italic() }
-                    if let path = event.photoPath { Text((path as NSString).lastPathComponent).font(.body.monospaced()).textSelection(.enabled) }
+                    if let path = event.photoPath {
+                        Text((path as NSString).lastPathComponent).font(.body.monospaced()).textSelection(.enabled)
+                        Button {
+                            selectedPhoto = CameraPhotoReference(path: path, origin: event.photoOrigin, recordedAt: event.timestamp)
+                        } label: { Label("Abrir fotografia", systemImage: "photo") }
+                    }
                 }
                 Section("Localização") {
                     if let fix = event.coordinate {
@@ -441,6 +462,7 @@ private struct FieldEventDetails: View {
             }.navigationTitle("Detalhes")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { dismiss() } } }
         }
+        .sheet(item: $selectedPhoto) { reference in CameraPhotoViewer(reference: reference) }
     }
 }
 

@@ -39,7 +39,9 @@ private actor FieldJournalStore {
         }
         var current: FieldSession?
         if let id = index.currentID { current = try read(id) }
-        let keys = Set(current?.events.compactMap { $0.photoPath }.map(FieldMath.photoIdentity) ?? [])
+        let keys = Set(current?.events.compactMap { event in
+            event.photoPath.map { FieldMath.photoRecordIdentity(path: $0, origin: event.photoOrigin) }
+        } ?? [])
         return (current, index.sessions.sorted { $0.updatedAt > $1.updatedAt }, keys)
     }
     func read(_ id: UUID) throws -> FieldSession {
@@ -94,7 +96,7 @@ private actor FieldJournalStore {
     private var requestedTrailName = ""
     private var eventBuffer: [FieldEvent] = []
     private var photoKeys = Set<String>()
-    private var pendingPhotos: [(String, Date)] = []
+    private var pendingPhotos: [(path: String, time: Date, origin: String?)] = []
     private var eventFlushTask: Task<Void, Never>?
     private var saveTimer: Task<Void, Never>?
     private var lastSaveTask: Task<Bool, Never>?
@@ -106,10 +108,12 @@ private actor FieldJournalStore {
 
     var displayedSession: FieldSession? { selectedArchive ?? current }
     var isViewingCurrent: Bool { selectedArchive == nil }
-    var latestPhotoPath: String? {
-        eventBuffer.last(where: { $0.kind == .photo })?.photoPath ??
-        current?.events.last(where: { $0.kind == .photo })?.photoPath
+    private var latestPhoto: FieldEvent? {
+        eventBuffer.last(where: { $0.kind == .photo }) ??
+        current?.events.last(where: { $0.kind == .photo })
     }
+    var latestPhotoPath: String? { latestPhoto?.photoPath }
+    var latestPhotoOrigin: String? { latestPhoto?.photoOrigin }
     var hasFreshPosition: Bool { lastLocation?.isFresh(at: Date()) == true }
 
     private override init() {
@@ -161,7 +165,7 @@ private actor FieldJournalStore {
             if current?.interruptionRecovered == true { persistCurrent() }
             let queued = pendingPhotos
             pendingPhotos.removeAll(keepingCapacity: false)
-            for (path, time) in queued { recordPhoto(path: path, receivedAt: time) }
+            for photo in queued { recordPhoto(path: photo.path, receivedAt: photo.time, origin: photo.origin) }
         } catch {
             storageStatus = "Não foi possível abrir o diário: \(error.localizedDescription). Os arquivos existentes foram preservados."
         }
@@ -190,7 +194,7 @@ private actor FieldJournalStore {
             isChangingJournal = false
             let queued = pendingPhotos
             pendingPhotos.removeAll(keepingCapacity: false)
-            for (path, time) in queued { recordPhoto(path: path, receivedAt: time) }
+            for photo in queued { recordPhoto(path: photo.path, receivedAt: photo.time, origin: photo.origin) }
         }
         flushEventBuffer()
         saveTimer?.cancel(); saveTimer = nil
@@ -291,23 +295,24 @@ private actor FieldJournalStore {
     }
 
     // Called by CameraSession after audio scheduling. No encoding, disk I/O or map rebuild here.
-    func recordPhoto(path: String, receivedAt: Date = Date()) {
+    func recordPhoto(path: String, receivedAt: Date = Date(), origin: String? = nil) {
         guard isReady, !isChangingJournal else {
-            if pendingPhotos.count < 5_000 { pendingPhotos.append((path, receivedAt)) }
+            if pendingPhotos.count < 5_000 { pendingPhotos.append((path, receivedAt, origin)) }
             return
         }
         ensureCurrent()
-        let key = FieldMath.photoIdentity(path)
+        let key = FieldMath.photoRecordIdentity(path: path, origin: origin)
         guard photoKeys.insert(key).inserted else { return }
         let fix = lastLocation.flatMap { $0.isFresh(at: receivedAt) ? $0 : nil }
         eventBuffer.append(FieldEvent(kind: .photo, severity: .information, timestamp: receivedAt,
             coordinate: fix, note: "", photoPath: path, radiusMeters: nil, speciesName: nil,
-            locationBasis: "GPS próximo à notificação recebida no iPhone; exposição não medida"))
+            locationBasis: "GPS próximo à notificação recebida no iPhone; exposição não medida", photoOrigin: origin))
         scheduleEventFlush()
     }
 
     func addEvent(id: UUID = UUID(), kind: FieldEventKind, severity: FieldSeverity, note: String,
                   radiusMeters: Double? = nil, speciesName: String? = nil, photoPath: String? = nil,
+                  photoOrigin: String? = nil,
                   attachments: [FieldAttachment] = []) async -> Bool {
         guard isReady, !isChangingJournal, kind != .photo else { return false }
         ensureCurrent()
@@ -322,7 +327,8 @@ private actor FieldJournalStore {
             photoPath: photoPath,
             radiusMeters: kind == .risk ? min(1_000, max(0, radiusMeters ?? 50)) : nil,
             speciesName: (species?.isEmpty == false) ? String(species!.prefix(200)) : nil,
-            locationBasis: "Posição do iPhone no registro manual", attachments: attachments.isEmpty ? nil : attachments)
+            locationBasis: "Posição do iPhone no registro manual", attachments: attachments.isEmpty ? nil : attachments,
+            photoOrigin: photoPath == nil ? nil : photoOrigin)
         if let index = current?.events.firstIndex(where: { $0.id == id }) {
             current?.events[index] = event
             current?.updatedAt = Date()
@@ -366,7 +372,9 @@ private actor FieldJournalStore {
         segmentID = UUID()
         distanceAnchor = nil
         // Keep a small recent deduplication window across a volume boundary.
-        photoKeys = Set((old.events.suffix(100).compactMap { $0.photoPath } + eventBuffer.compactMap { $0.photoPath }).map(FieldMath.photoIdentity))
+        photoKeys = Set((Array(old.events.suffix(100)) + eventBuffer).compactMap { event in
+            event.photoPath.map { FieldMath.photoRecordIdentity(path: $0, origin: event.photoOrigin) }
+        })
         storageStatus = "Saída dividida em volumes; os registros anteriores permanecem no histórico."
     }
 

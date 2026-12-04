@@ -18,6 +18,13 @@ func runFieldCoreChecks() {
     var inaccurate = a; inaccurate.horizontalAccuracy = 101
     precondition(!inaccurate.isFresh(at: now))
     precondition(FieldMath.photoIdentity("/sd/100CANON/A.CR3") == FieldMath.photoIdentity("/sd/100CANON/A.JPG?kind=display"))
+    let cameraA = "http://192.168.1.2:8080"
+    let cameraB = "http://192.168.1.3:8080"
+    precondition(FieldMath.photoRecordIdentity(path: "/sd/100CANON/A.CR3", origin: cameraA) ==
+        FieldMath.photoRecordIdentity(path: "/sd/100CANON/A.JPG", origin: cameraA + "/"), "One capture must retain one marker within the same camera endpoint")
+    precondition(FieldMath.photoRecordIdentity(path: "/sd/100CANON/A.CR3", origin: cameraA) !=
+        FieldMath.photoRecordIdentity(path: "/sd/100CANON/A.CR3", origin: cameraB), "Two endpoints with the same filename must not suppress each other's marker")
+    precondition(FieldMath.photoRecordIdentity(path: "/sd/100CANON/A.CR3", origin: nil) == FieldMath.photoIdentity("/sd/100CANON/A.CR3"), "Legacy journals must keep their prior photo identity")
 
     var trip = FieldSession(name: "Rio & <mata> \"norte\"", startedAt: now, updatedAt: now)
     trip.points = [FieldTrackPoint(segmentID: UUID(), coordinate: a), FieldTrackPoint(segmentID: UUID(), coordinate: b)]
@@ -35,6 +42,8 @@ func runFieldCoreChecks() {
     precondition(restored.events.count == 2 && restored.events[1].coordinate == nil)
     precondition(restored.points[0].segmentID != restored.points[1].segmentID)
     precondition(restored.events.allSatisfy { $0.attachments == nil }, "Journals without attachment keys must decode unchanged")
+    precondition(restored.events.allSatisfy { $0.photoOrigin == nil }, "Journals from 2.1 without camera endpoint keys must decode unchanged")
+    trip.events[1].photoOrigin = cameraA
     let clip = FieldAttachment(kind: .audio, createdAt: now, durationSeconds: 4.2,
         soundLabels: [FieldSoundLabel(identifier: "bird", confidence: 0.8, offsetSeconds: 1, durationSeconds: 2)])
     precondition(clip.hasSafeFilename)
@@ -45,6 +54,7 @@ func runFieldCoreChecks() {
     trip.events[0].attachments = [clip]
     let withMedia = try! JSONDecoder().decode(FieldSession.self, from: JSONEncoder().encode(trip))
     precondition(withMedia.events[0].attachments?.first == clip, "Media labels and association must survive journal persistence")
+    precondition(withMedia.events[1].photoOrigin == cameraA, "The camera endpoint must survive journal persistence so a map marker opens the correct source")
     precondition(FieldMath.gpx(trip).contains(clip.relativeFilename), "GPX should retain a reference to attached media")
     print("Field journal: distance, GPS freshness, RAW/JPEG identity, GPX and persistence checks passed")
 }

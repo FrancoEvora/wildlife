@@ -14,7 +14,7 @@ struct WildlifeRootView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack { Dashboard() }
+            NavigationStack { Dashboard(onOpenCamera: { selectedTab = 1 }) }
                 .tabItem { Label("Sessão", systemImage: "waveform") }.tag(0)
             NavigationStack {
                 CameraControlsView(address: cameraAddress, profile: cameraProfile)
@@ -48,6 +48,7 @@ struct WildlifeRootView: View {
 }
 
 struct Dashboard: View {
+    var onOpenCamera: (() -> Void)? = nil
     @StateObject private var model = CameraSession.shared
     @ObservedObject private var controls = CameraControl.shared
     @State private var field = false
@@ -85,6 +86,13 @@ struct Dashboard: View {
                         Text("Perfil fotográfico").font(.headline)
                         Picker("Perfil", selection:$model.profile) { ForEach(model.profiles.keys.sorted(),id:\.self) { Text($0).tag($0) } }
                         Text(model.profiles[model.profile] ?? "").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Para enviar este perfil à câmera, pause a sessão e abra a aba Câmera.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let onOpenCamera {
+                            Button(action: onOpenCamera) {
+                                Label("Revisar ajustes na câmera", systemImage: "camera.aperture")
+                            }.disabled(model.active || controls.busy)
+                        }
                         Text("Exposição medida: \(model.exposure) · Lente: \(model.lens)").font(.caption).foregroundStyle(.secondary)
                     }
                     panel {

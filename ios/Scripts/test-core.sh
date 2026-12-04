@@ -11,6 +11,9 @@ swiftc SELVA/Core.swift Tests/main.swift -o "$wildlife_test_dir/session"
 swiftc -D WILDLIFE_CORE_TESTS SELVA/CameraControl.swift Tests/Camera/main.swift -o "$wildlife_test_dir/camera"
 "$wildlife_test_dir/camera"
 
+swiftc -D WILDLIFE_CORE_TESTS SELVA/Core.swift SELVA/CameraControl.swift SELVA/PhotoPreviewCore.swift Tests/PhotoPreview/main.swift -o "$wildlife_test_dir/photo-preview"
+"$wildlife_test_dir/photo-preview"
+
 swiftc SELVA/FieldMediaCore.swift SELVA/FieldCore.swift Tests/Field/main.swift -o "$wildlife_test_dir/field"
 "$wildlife_test_dir/field"
 

@@ -56,7 +56,8 @@ import BackgroundTasks
         let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 3; c.timeoutIntervalForResource = 5; c.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: c)
     }()
-    let profiles: [String: String] = ["Aves em voo":"1/1600–1/2500 s · Servo AF", "Aves pousadas":"1/640–1/1000 s", "Macro":"1/250 s ou mais rápido · f/5.6–f/11", "Paisagem":"ISO baixo · f/5.6–f/11", "Noturna":"Tripé · exposição manual", "Lentes manuais":"Ajuste à focal equivalente e movimento"]
+    let profiles: [String: String] = Dictionary(uniqueKeysWithValues:
+        ["Aves em voo", "Aves pousadas", "Macro", "Paisagem", "Noturna", "Lentes manuais"].map { ($0, cameraProfileSummary($0)) })
 
     private override init() {
         super.init()
@@ -197,7 +198,7 @@ import BackgroundTasks
                 let fresh = tracker.ingest(data, baseline: baseline)
                 for path in fresh {
                     photos += 1; lastPhoto = path
-                    FieldJournal.shared.recordPhoto(path: path, receivedAt: Date())
+                    FieldJournal.shared.recordPhoto(path: path, receivedAt: Date(), origin: base.absoluteString)
                     var info: [String: Any] = ["path":path]
                     if let fix = FieldJournal.shared.lastLocation, fix.isFresh(at: Date()) {
                         info["gps"] = ["lat": fix.latitude, "lon": fix.longitude, "accuracy": fix.horizontalAccuracy,

@@ -126,6 +126,135 @@ func cameraSetting(_ response: [String: Any], id: String, title: String, capabil
                          writable: writable, note: writable ? "" : "Indisponível para alteração no modo atual da câmera")
 }
 
+// Profiles are editable starting points. They do not register Canon C1/C2/C3
+// modes, infer the scene, or select values outside the camera's own ability list.
+let cameraProfileNames = ["Aves em voo", "Aves pousadas", "Macro", "Paisagem", "Noturna", "Lentes manuais"]
+
+func cameraProfileCandidates(_ name: String) -> [String: String] {
+    switch name {
+    case "Aves em voo": return ["tv": "1/2000", "iso": "auto", "afoperation": "servo"]
+    case "Aves pousadas": return ["tv": "1/800", "iso": "auto"]
+    case "Macro": return ["tv": "1/250", "av": "8.0", "iso": "auto"]
+    case "Paisagem": return ["av": "8.0", "iso": "100"]
+    case "Noturna": return ["shootingmodedial": "m", "tv": "1", "av": "8.0", "iso": "100"]
+    case "Lentes manuais": return ["tv": "1/800", "iso": "auto"]
+    default: return [:]
+    }
+}
+
+func cameraProfileSummary(_ name: String) -> String {
+    switch name {
+    case "Aves em voo": return "1/2000 s · ISO automático · Servo AF"
+    case "Aves pousadas": return "1/800 s · ISO automático"
+    case "Macro": return "1/250 s · f/8 · ISO automático"
+    case "Paisagem": return "f/8 · ISO 100"
+    case "Noturna": return "Cena estática com tripé · M · 1 s · f/8 · ISO 100"
+    case "Lentes manuais": return "1/800 s · ISO automático · foco e abertura na lente"
+    default: return "Escolha os ajustes disponíveis na câmera."
+    }
+}
+
+func cameraProfileGuidance(_ name: String) -> String {
+    switch name {
+    case "Aves em voo": return "Sugestão inicial para movimento. Revise a velocidade conforme a ave, a luz e a distância focal; área AF e avanço continuam sob seu controle."
+    case "Aves pousadas": return "Sugestão inicial para aves pousadas. Ajuste a velocidade ao movimento, à distância focal e à estabilidade da câmera."
+    case "Macro": return "Sugestão inicial para fotografia de perto. Revise abertura, profundidade de campo e velocidade conforme a ampliação e a iluminação."
+    case "Paisagem": return "Sugestão inicial para uma cena estática. A velocidade depende da luz e do modo de exposição; avalie a necessidade de tripé."
+    case "Noturna": return "Para uma cena estática com tripé, não para animais em movimento ou astrofotografia. O modo M só é preparado se estiver disponível. Se a troca de modo liberar novos ajustes, prepare o perfil novamente depois de aplicar o modo."
+    case "Lentes manuais": return "Ponto de partida para uma lente com foco e abertura manuais. O perfil não envia comandos de autofoco ou abertura. Ajuste a velocidade à focal equivalente, ao movimento e à luz."
+    default: return "Revise os valores antes de aplicar."
+    }
+}
+
+struct CameraProfileChange: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var from: String
+    var to: String
+}
+
+struct CameraProfileStageReport: Equatable {
+    var profile: String
+    var selectedValues: [String: String]
+    var selected: [CameraProfileChange]
+    var skipped: [String]
+}
+
+private let cameraControlDefinitions: [(String, String)] = [
+    ("tv", "Velocidade"), ("av", "Abertura"), ("iso", "ISO"), ("exposure", "Compensação de exposição"),
+    ("wb", "Balanço de branco"), ("drive", "Modo de avanço"), ("afoperation", "Operação AF"),
+    ("afmethod", "Área AF"), ("shootingmodedial", "Modo de exposição")
+]
+
+private func cameraNumericSetting(_ raw: String, id: String) -> Double? {
+    var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if id == "av", value.hasPrefix("f/") { value.removeFirst(2) }
+    if id == "tv" {
+        if value.hasSuffix("s") { value.removeLast(); value = value.trimmingCharacters(in: .whitespaces) }
+        if value.hasSuffix("\"") || value.hasSuffix("″") { value.removeLast() }
+        let fraction = value.split(separator: "/", omittingEmptySubsequences: false)
+        if fraction.count == 2, let numerator = Double(fraction[0]), let denominator = Double(fraction[1]),
+           numerator.isFinite, denominator.isFinite, numerator > 0, denominator > 0 {
+            let seconds = numerator / denominator
+            return seconds.isFinite && seconds > 0 ? seconds : nil
+        }
+    }
+    guard let numeric = Double(value), numeric.isFinite, numeric > 0 else { return nil }
+    return numeric
+}
+
+/// Equivalent spellings only: no nearest-value choice, fuzzy AF matching, or
+/// unsupported token is manufactured. The resolver returns the advertised token.
+func cameraSettingValuesEquivalent(_ left: String, _ right: String, id: String) -> Bool {
+    if left == right { return true }
+    let normalizedLeft = left.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let normalizedRight = right.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if ["tv", "av", "iso", "afoperation", "shootingmodedial"].contains(id), normalizedLeft == normalizedRight { return true }
+    if ["tv", "av", "iso"].contains(id),
+       let a = cameraNumericSetting(left, id: id), let b = cameraNumericSetting(right, id: id) {
+        return abs(a - b) <= max(abs(a), abs(b)) * 0.000000001
+    }
+    return false
+}
+
+func resolveProfileValue(_ requested: String, for setting: CameraSetting) -> String? {
+    guard setting.writable else { return nil }
+    if setting.choices.contains(requested) { return requested }
+    return setting.choices.first { cameraSettingValuesEquivalent($0, requested, id: setting.id) }
+}
+
+func cameraOrderedChanges(_ changes: [CameraProfileChange]) -> [CameraProfileChange] {
+    changes.filter { $0.id == "shootingmodedial" } + changes.filter { $0.id != "shootingmodedial" }
+}
+
+func cameraPendingChanges(settings: [CameraSetting], selectedValues: [String: String]) -> [CameraProfileChange] {
+    cameraOrderedChanges(settings.compactMap { setting in
+        guard setting.writable, let desired = selectedValues[setting.id],
+              !cameraSettingValuesEquivalent(setting.value, desired, id: setting.id) else { return nil }
+        return CameraProfileChange(id: setting.id, title: setting.title, from: setting.value, to: desired)
+    })
+}
+
+/// Always starts with actual read values. Unapplied selections from an earlier
+/// profile are intentionally absent; already-applied camera values are preserved.
+func stageCameraProfile(name: String, settings: [CameraSetting]) -> CameraProfileStageReport {
+    var values = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.value) })
+    let candidates = cameraProfileCandidates(name)
+    var selected: [CameraProfileChange] = []
+    var skipped: [String] = []
+    for (id, title) in cameraControlDefinitions where candidates[id] != nil {
+        guard let requested = candidates[id] else { continue }
+        if let setting = settings.first(where: { $0.id == id }), let value = resolveProfileValue(requested, for: setting) {
+            values[id] = value
+            selected.append(CameraProfileChange(id: id, title: setting.title, from: setting.value, to: value))
+        } else {
+            skipped.append("\(title): \(requested) não está disponível no modo atual da câmera.")
+        }
+    }
+    if candidates.isEmpty { skipped.append("Este perfil não tem ajustes programados.") }
+    return CameraProfileStageReport(profile: name, selectedValues: values, selected: cameraOrderedChanges(selected), skipped: skipped)
+}
+
 /// A separate connection for user actions; never consumes the event queue.
 final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let base: URL
@@ -186,16 +315,49 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     @Published private(set) var capabilities: [CCAPICapability] = []
     private var client: CameraTransport?
     private var generation = UUID()
-    private let definitions: [(String, String)] = [
-        ("tv", "Velocidade"), ("av", "Abertura"), ("iso", "ISO"), ("exposure", "Compensação de exposição"),
-        ("wb", "Balanço de branco"), ("drive", "Modo de avanço"), ("afoperation", "Operação AF"),
-        ("afmethod", "Área AF"), ("shootingmodedial", "Modo de exposição")
-    ]
+    private let definitions = cameraControlDefinitions
+    private struct ControlsSnapshot {
+        var capabilities: [CCAPICapability]
+        var settings: [CameraSetting]
+        var failures: [String]
+    }
     func configure(base: URL) {
         guard client?.base != base else { return }
         client?.close(); client = CameraTransport(base: base); generation = UUID()
         settings = []; selectedValues = [:]; capabilities = []; results = []; busy = false
         status = "Atualize para consultar a câmera."
+    }
+    private func requireCurrent(_ token: UUID) throws {
+        guard generation == token, !Task.isCancelled, !CameraSession.shared.active else { throw CancellationError() }
+    }
+    private func readControls(using client: CameraTransport, token: UUID) async throws -> ControlsSnapshot {
+        try requireCurrent(token)
+        let discovery = try await client.json("/ccapi")
+        try requireCurrent(token)
+        var discovered = cameraCapabilities(discovery, base: client.base)
+        if discovered.isEmpty, let developerList = try? await client.json("/ccapi/ver100/topurlfordev") {
+            discovered = cameraCapabilities(developerList, base: client.base)
+        }
+        try requireCurrent(token)
+        var loaded: [CameraSetting] = []; var failures: [String] = []
+        for (id, title) in definitions {
+            try requireCurrent(token)
+            let unavailable = CameraSetting(id: id, title: title, path: "", value: "", choices: [], writable: false,
+                                            note: "Este controle não foi disponibilizado pela câmera.")
+            guard let capability = discovered.first(where: { $0.get && $0.path.hasSuffix("/shooting/settings/" + id) }) else {
+                loaded.append(unavailable); continue
+            }
+            do {
+                let response = try await client.json(capability.path)
+                try requireCurrent(token)
+                loaded.append(cameraSetting(response, id: id, title: title, capability: capability) ?? unavailable)
+            } catch {
+                try requireCurrent(token)
+                loaded.append(unavailable); failures.append("\(title): \(error.localizedDescription)")
+            }
+        }
+        try requireCurrent(token)
+        return ControlsSnapshot(capabilities: discovered, settings: loaded, failures: failures)
     }
     func refresh() async {
         guard !busy else { return }
@@ -204,81 +366,84 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
         busy = true; let token = generation
         defer { if generation == token { busy = false } }
         do {
-            let discovery = try await client.json("/ccapi")
-            guard generation == token else { return }
-            var discovered = cameraCapabilities(discovery, base: client.base)
-            if discovered.isEmpty, let developerList = try? await client.json("/ccapi/ver100/topurlfordev") {
-                discovered = cameraCapabilities(developerList, base: client.base)
-            }
-            guard generation == token else { return }
-            capabilities = discovered
-            var loaded: [CameraSetting] = []; var failures: [String] = []
-            for (id, title) in definitions {
-                let unavailable = CameraSetting(id: id, title: title, path: "", value: "", choices: [], writable: false,
-                                                note: "Este controle não foi disponibilizado pela câmera.")
-                guard let capability = discovered.first(where: { $0.get && $0.path.hasSuffix("/shooting/settings/" + id) }) else {
-                    loaded.append(unavailable); continue
-                }
-                do {
-                    let response = try await client.json(capability.path)
-                    guard generation == token else { return }
-                    loaded.append(cameraSetting(response, id: id, title: title, capability: capability) ?? unavailable)
-                } catch { loaded.append(unavailable); failures.append("\(title): \(error.localizedDescription)") }
-            }
-            guard generation == token else { return }
-            settings = loaded; selectedValues = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0.value) }); results = failures
-            status = loaded.allSatisfy { $0.path.isEmpty } ? "A câmera não anunciou controles utilizáveis. Confira a conexão e o modo de fotografia." : "\(loaded.filter { $0.writable }.count) controles editáveis consultados na câmera."
+            let snapshot = try await readControls(using: client, token: token)
+            try requireCurrent(token)
+            capabilities = snapshot.capabilities; settings = snapshot.settings
+            selectedValues = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.value) }); results = snapshot.failures
+            status = settings.allSatisfy { $0.path.isEmpty } ? "A câmera não anunciou controles utilizáveis. Confira a conexão e o modo de fotografia." : "\(settings.filter { $0.writable }.count) controles editáveis consultados na câmera."
         } catch { if generation == token { status = error.localizedDescription } }
     }
-    var pendingCount: Int { settings.filter { $0.writable && selectedValues[$0.id] != nil && selectedValues[$0.id] != $0.value }.count }
-    func stageProfile(name: String) {
-        let candidates: [String: String]
-        switch name {
-        case "Aves em voo": candidates = ["tv": "1/2000", "iso": "auto", "afoperation": "servo"]
-        case "Aves pousadas": candidates = ["tv": "1/800", "iso": "auto"]
-        case "Macro": candidates = ["tv": "1/250", "av": "8.0", "iso": "auto"]
-        case "Paisagem": candidates = ["av": "8.0", "iso": "100"]
-        default: candidates = [:]
+    var pendingChanges: [CameraProfileChange] { cameraPendingChanges(settings: settings, selectedValues: selectedValues) }
+    var pendingCount: Int { pendingChanges.count }
+    @discardableResult func stageProfile(name: String) -> CameraProfileStageReport {
+        guard !busy, !CameraSession.shared.active else {
+            let message = "Pause a sessão e aguarde a consulta antes de preparar um perfil."
+            status = message
+            return CameraProfileStageReport(profile: name, selectedValues: selectedValues, selected: [], skipped: [message])
         }
-        var staged: [String] = []; var skipped: [String] = []
-        for key in candidates.keys.sorted() {
-            guard let requested = candidates[key] else { continue }
-            if let setting = settings.first(where: { $0.id == key && $0.writable }), setting.choices.contains(requested) {
-                selectedValues[key] = requested; staged.append("\(setting.title): \(requested)")
-            } else { skipped.append(key.uppercased() + ": valor do perfil indisponível no modo atual") }
-        }
-        results = staged + skipped
-        status = staged.isEmpty ? "Escolha manualmente os valores disponíveis para este perfil." : "Perfil preparado. Revise e toque em Aplicar na câmera."
+        let report = stageCameraProfile(name: name, settings: settings)
+        selectedValues = report.selectedValues
+        results = report.selected.map {
+            "\($0.title): \($0.to)" + (cameraSettingValuesEquivalent($0.from, $0.to, id: $0.id) ? " · já está na câmera" : " · preparado")
+        } + report.skipped
+        if report.selected.isEmpty { status = "Nenhum valor do perfil está disponível. Consulte a câmera e revise o modo de exposição." }
+        else if pendingCount == 0 { status = "Os valores disponíveis do perfil já estão na câmera. Revise os itens indisponíveis, se houver." }
+        else { status = "Perfil preparado. Revise as \(pendingCount) alterações antes de aplicar na câmera." }
+        return report
     }
-    func applySelection() async {
+    func applySelection(reviewed: [CameraProfileChange]? = nil) async {
         guard !busy, let client else { return }
         guard !CameraSession.shared.active else { status = "Pause o monitoramento antes de aplicar os ajustes."; return }
-        let changes = settings.filter { $0.writable && selectedValues[$0.id] != nil && selectedValues[$0.id] != $0.value }
+        // Freeze the reviewed values. Changing exposure mode must not add any new
+        // unreviewed adjustment, even if that mode unlocks additional controls.
+        let changes = pendingChanges
+        if let reviewed, reviewed != changes {
+            status = "Os ajustes mudaram desde a revisão. Revise a lista e confirme novamente."
+            return
+        }
         guard !changes.isEmpty else { status = "Nenhuma alteração selecionada."; return }
         busy = true; results = []; let token = generation
         defer { if generation == token { busy = false } }
         var confirmed = 0
-        for old in changes {
-            guard generation == token, !CameraSession.shared.active, let desired = selectedValues[old.id] else { break }
+        for (position, change) in changes.enumerated() {
+            guard generation == token, !CameraSession.shared.active else { break }
             do {
+                try requireCurrent(token)
+                guard let old = settings.first(where: { $0.id == change.id }), !old.path.isEmpty else {
+                    throw CameraAPIError.unavailable("\(change.title): o controle não está disponível. Consulte a câmera novamente.")
+                }
                 let latest = try await client.json(old.path)
-                guard generation == token, !CameraSession.shared.active else { break }
+                try requireCurrent(token)
                 guard let capability = capabilities.first(where: { $0.path == old.path && $0.get && $0.put }),
                       let fresh = cameraSetting(latest, id: old.id, title: old.title, capability: capability),
-                      fresh.writable, fresh.choices.contains(desired) else {
+                      let desired = resolveProfileValue(change.to, for: fresh) else {
                     throw CameraAPIError.unavailable("\(old.title): o valor deixou de estar disponível. Atualize os controles.")
                 }
                 _ = try await client.json(old.path, method: "PUT", body: ["value": desired])
+                try requireCurrent(token)
                 let response = try await client.json(old.path)
-                guard generation == token else { return }
+                try requireCurrent(token)
                 guard let verified = cameraSetting(response, id: old.id, title: old.title, capability: capability) else { throw CameraAPIError.invalidResponse }
                 if let index = settings.firstIndex(where: { $0.id == old.id }) { settings[index] = verified }
                 selectedValues[old.id] = verified.value
-                guard verified.value == desired else { throw CameraAPIError.readback(old.title) }
-                confirmed += 1; results.append("✓ \(old.title): \(desired) confirmado")
+                guard cameraSettingValuesEquivalent(verified.value, desired, id: old.id) else { throw CameraAPIError.readback(old.title) }
+                confirmed += 1; results.append("✓ \(old.title): \(verified.value) confirmado")
+                if change.id == "shootingmodedial" {
+                    status = "Modo de exposição confirmado. Consultando os controles liberados pela câmera…"
+                    let snapshot = try await readControls(using: client, token: token)
+                    try requireCurrent(token)
+                    capabilities = snapshot.capabilities; settings = snapshot.settings
+                    selectedValues = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.value) })
+                    // Only the changes reviewed before Apply can continue.
+                    for pending in changes.dropFirst(position + 1) {
+                        if let setting = settings.first(where: { $0.id == pending.id }),
+                           let value = resolveProfileValue(pending.to, for: setting) { selectedValues[pending.id] = value }
+                    }
+                    results += snapshot.failures
+                }
             } catch {
                 guard generation == token else { return }
-                results.append("\(old.title): \(error.localizedDescription)")
+                results.append("\(change.title): \(error.localizedDescription)")
                 results.append("Operação interrompida. Os ajustes já confirmados continuam aplicados; consulte a câmera antes de repetir.")
                 break
             }
