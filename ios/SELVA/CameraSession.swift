@@ -82,7 +82,10 @@ import CoreLocation
     }
     func start() {
         guard !active else { return }
+        guard !CameraControl.shared.busy else { status = "Aguarde a conclusão dos ajustes da câmera"; return }
         guard let base = localCameraURL(address) else { status = "Informe IP local e porta válidos"; return }
+        CameraControl.shared.configure(base: base)
+        CameraPhotoLibrary.shared.beginSession(base: base)
         lastBase = base; UserDefaults.standard.set(address, forKey: "cameraAddress")
         sessionID = UUID(); let id = sessionID
         photos = 0; beeps = 0; estimates = 0; dropped = 0; gaps = 0; elapsed = 0; remaining = nil; lastPhoto = nil; thumbnail = nil
@@ -118,6 +121,7 @@ import CoreLocation
     func stop(reason: String = "Sessão encerrada", success: Bool = true) {
         guard active else { return }
         active = false; sessionID = UUID(); worker?.cancel(); worker = nil
+        CameraPhotoLibrary.shared.pauseTransfers()
         audio.stop(); UIApplication.shared.isIdleTimerDisabled = wasIdleDisabled
         if let task = bgTask { task.expirationHandler = nil; task.setTaskCompleted(success: success); bgTask = nil }
         if let identifier = bgIdentifier { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier); bgIdentifier = nil }
@@ -153,6 +157,7 @@ import CoreLocation
                 lastPoll = t
                 let d = counter.ingest(data); remaining = counter.remaining
                 if !baseline && d > 0 {
+                    CameraPhotoLibrary.shared.noteCaptureActivity(at: t)
                     estimates += d; var planned: [Double] = []
                     if mode == "Acompanhar rajada" { planned = cadence.plan(now: t, count: d, fps: fps); dropped += d-planned.count }
                     else if mode == "Três beeps no início" && t-lastDrop > 0.55 { planned = [t,t+0.26,t+0.52] }
@@ -161,7 +166,14 @@ import CoreLocation
                     stamp("Gatilho", details: ["delta":d,"beepsScheduled":planned.count,"httpMs":httpMs])
                 }
                 let fresh = tracker.ingest(data, baseline: baseline)
-                for path in fresh { photos += 1; lastPhoto = path; var info: [String: Any] = ["path":path]; if let position, abs(position.timestamp.timeIntervalSinceNow) < 120 { info["gps"] = ["lat":position.coordinate.latitude,"lon":position.coordinate.longitude] }; stamp("Arquivo", details: info) }
+                for path in fresh {
+                    photos += 1; lastPhoto = path
+                    FieldJournal.shared.recordPhoto(path: path, receivedAt: Date())
+                    var info: [String: Any] = ["path":path]
+                    if let position, abs(position.timestamp.timeIntervalSinceNow) < 120 { info["gps"] = ["lat":position.coordinate.latitude,"lon":position.coordinate.longitude] }
+                    stamp("Arquivo", details: info)
+                }
+                CameraPhotoLibrary.shared.receive(paths: data["addedcontents"] as? [String] ?? [], baseline: baseline)
                 baseline = false; ingest(data); status = "Conectado · monitorando"
                 if !data.isEmpty { lastActivity = t }
                 if t-lastActivity > 1.0 && t >= nextTelemetry {

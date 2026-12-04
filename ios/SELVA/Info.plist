@@ -21,7 +21,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -50,13 +50,20 @@
 		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>O Wildlife usa a rede local para receber eventos e parâmetros da sua câmera Canon.</string>
+	<string>O Wildlife usa a rede local para monitorar disparos, aplicar os ajustes que você selecionar e transferir fotografias da sua câmera Canon.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Registra a localização das ocorrências fotográficas quando solicitado.</string>
+	<string>Registra sua trilha e a localização aproximada de fotos e ocorrências quando você inicia uma trilha ou solicita a posição. A trilha pode continuar com a tela bloqueada até você encerrá-la.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Salva no aplicativo Fotos as imagens que você selecionar ou habilitar para transferência automática da câmera.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>processing</string>
+		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

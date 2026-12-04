@@ -1,0 +1,290 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if canImport(Combine)
+import Combine
+#endif
+
+enum CameraAPIError: LocalizedError {
+    case invalidPath, disconnected, invalidResponse, unavailable(String), rejected(Int, String), readback(String)
+    var errorDescription: String? {
+        switch self {
+        case .invalidPath: return "A câmera retornou um endereço inválido."
+        case .disconnected: return "Informe o endereço da câmera e atualize os controles."
+        case .invalidResponse: return "A resposta da câmera não pôde ser interpretada."
+        case .unavailable(let reason): return reason
+        case .rejected(let code, let reason): return "Câmera: HTTP \(code). \(reason)"
+        case .readback(let name): return "\(name): o valor aplicado não foi confirmado pela câmera. Atualize antes de tentar novamente."
+        }
+    }
+}
+
+/// Paths come from the camera's own discovery, storage or content responses.
+/// The same-origin check also covers the full-URL form used by older CCAPI versions.
+func cameraRelativePath(_ raw: String, base: URL) -> String? {
+    guard raw.count <= 2048, !raw.contains("\\"),
+          !raw.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }),
+          let parsed = URLComponents(string: raw), parsed.user == nil, parsed.password == nil,
+          parsed.query == nil, parsed.fragment == nil else { return nil }
+    if parsed.scheme != nil || parsed.host != nil {
+        guard parsed.scheme?.lowercased() == base.scheme?.lowercased(),
+              parsed.host?.lowercased() == base.host?.lowercased(),
+              (parsed.port ?? 80) == (base.port ?? 80) else { return nil }
+    } else if !raw.hasPrefix("/") || raw.hasPrefix("//") { return nil }
+    let path = parsed.path
+    guard path == "/ccapi" || path.hasPrefix("/ccapi/"),
+          !path.contains("\\"), !path.contains("//"),
+          !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }),
+          !path.contains("%"),
+          !path.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
+    return path
+}
+
+func cameraURL(_ path: String, base: URL, query: [URLQueryItem] = []) throws -> URL {
+    guard let relative = cameraRelativePath(path, base: base),
+          var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else { throw CameraAPIError.invalidPath }
+    parts.path = relative
+    parts.queryItems = query.isEmpty ? nil : query
+    guard let url = parts.url else { throw CameraAPIError.invalidPath }
+    return url
+}
+
+struct CCAPICapability: Equatable {
+    var path: String
+    var get: Bool
+    var put: Bool
+}
+
+struct CameraFile: Identifiable, Hashable {
+    var path: String
+    var id: String { path }
+    var name: String { (path as NSString).lastPathComponent }
+    var fileExtension: String { (path as NSString).pathExtension.lowercased() }
+    var isFolder: Bool { fileExtension.isEmpty }
+    var isPhoto: Bool { ["jpg", "jpeg", "cr3", "cr2", "hif", "heif", "heic", "png"].contains(fileExtension) }
+    var isRAW: Bool { ["cr3", "cr2"].contains(fileExtension) }
+}
+
+func cameraContentPath(_ raw: String, base: URL) -> String? {
+    guard let path = cameraRelativePath(raw, base: base) else { return nil }
+    let components = path.split(separator: "/")
+    guard components.count >= 4, components[0] == "ccapi", components[1].hasPrefix("ver"),
+          !components[1].dropFirst(3).isEmpty, components[1].dropFirst(3).allSatisfy(\.isNumber),
+          components[2] == "contents" else { return nil }
+    return path
+}
+
+func cameraContentEntries(_ response: [String: Any], parent: String, base: URL) -> [CameraFile] {
+    guard let parent = cameraContentPath(parent, base: base) else { return [] }
+    let paths = response["path"] as? [String] ?? response["url"] as? [String] ?? []
+    var seen = Set<String>()
+    return paths.compactMap { cameraContentPath($0, base: base) }
+        .filter { $0.hasPrefix(parent.hasSuffix("/") ? parent : parent + "/") && seen.insert($0).inserted }
+        .map { CameraFile(path: $0) }.filter { $0.isFolder || $0.isPhoto }
+}
+
+func cameraCapabilities(_ value: Any, base: URL) -> [CCAPICapability] {
+    var found: [String: CCAPICapability] = [:]
+    var visited = 0
+    func walk(_ node: Any, depth: Int) {
+        guard depth < 12, visited < 12000 else { return }
+        visited += 1
+        if let dictionary = node as? [String: Any] {
+            if let raw = (dictionary["path"] ?? dictionary["url"]) as? String,
+               let path = cameraRelativePath(raw, base: base), path != "/ccapi" {
+                let canGet = dictionary["get"] as? Bool ?? false
+                let canPut = dictionary["put"] as? Bool ?? false
+                let old = found[path]
+                found[path] = CCAPICapability(path: path, get: canGet || old?.get == true, put: canPut || old?.put == true)
+            }
+            for nested in dictionary.values where nested is [String: Any] || nested is [Any] { walk(nested, depth: depth + 1) }
+        } else if let array = node as? [Any] {
+            for nested in array { walk(nested, depth: depth + 1) }
+        }
+    }
+    walk(value, depth: 0)
+    return found.values.sorted { $0.path.localizedStandardCompare($1.path) == .orderedDescending }
+}
+
+struct CameraSetting: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var path: String
+    var value: String
+    var choices: [String]
+    var writable: Bool
+    var note: String
+}
+
+func cameraSetting(_ response: [String: Any], id: String, title: String, capability: CCAPICapability) -> CameraSetting? {
+    guard let value = response["value"] as? String, value.count <= 100 else { return nil }
+    let choices = (response["ability"] as? [String] ?? []).filter { !$0.isEmpty && $0.count <= 100 }
+    let validChoices = choices.count <= 512 && Set(choices).count == choices.count ? choices : []
+    let writable = capability.get && capability.put && !validChoices.isEmpty
+    return CameraSetting(id: id, title: title, path: capability.path, value: value, choices: validChoices,
+                         writable: writable, note: writable ? "" : "Indisponível para alteração no modo atual da câmera")
+}
+
+/// A separate connection for user actions; never consumes the event queue.
+final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let base: URL
+    private lazy var session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 8
+        configuration.timeoutIntervalForResource = 180
+        configuration.httpMaximumConnectionsPerHost = 1
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }()
+    init(base: URL) { self.base = base; super.init() }
+    func close() { session.invalidateAndCancel() }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+    func json(_ path: String, method: String = "GET", body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> [String: Any] {
+        var request = URLRequest(url: try cameraURL(path, base: base, query: query))
+        request.httpMethod = method
+        request.timeoutInterval = 8
+        if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body); request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
+        guard data.count <= 2_000_000 else { throw CameraAPIError.invalidResponse }
+        if data.isEmpty { return [:] }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw CameraAPIError.invalidResponse }
+        return object
+    }
+    func download(_ path: String, query: [URLQueryItem] = []) async throws -> URL {
+        let (temporary, response) = try await session.download(from: cameraURL(path, base: base, query: query))
+        do { try Self.validate(response, data: nil); return temporary }
+        catch { try? FileManager.default.removeItem(at: temporary); throw error }
+    }
+    private static func validate(_ response: URLResponse, data: Data?) throws {
+        guard let http = response as? HTTPURLResponse else { throw CameraAPIError.invalidResponse }
+        guard (200...299).contains(http.statusCode) else {
+            var detail = ""
+            if let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                detail = String(((json["message"] ?? json["error"]) as? String ?? "").prefix(200))
+            }
+            if http.statusCode == 401 { detail = "A CCAPI exige autenticação. Esta conexão usa a configuração local já usada pelo monitor." }
+            if http.statusCode == 503 && detail.isEmpty { detail = "A câmera está ocupada ou o modo atual não permite esta operação." }
+            throw CameraAPIError.rejected(http.statusCode, detail)
+        }
+    }
+}
+
+#if canImport(Combine) && !WILDLIFE_CORE_TESTS
+@MainActor final class CameraControl: ObservableObject {
+    static let shared = CameraControl()
+    @Published private(set) var settings: [CameraSetting] = []
+    @Published var selectedValues: [String: String] = [:]
+    @Published private(set) var busy = false
+    @Published private(set) var status = "Atualize para consultar os controles disponíveis na câmera."
+    @Published private(set) var results: [String] = []
+    @Published private(set) var capabilities: [CCAPICapability] = []
+    private var client: CameraTransport?
+    private var generation = UUID()
+    private let definitions: [(String, String)] = [
+        ("tv", "Velocidade"), ("av", "Abertura"), ("iso", "ISO"), ("exposure", "Compensação de exposição"),
+        ("wb", "Balanço de branco"), ("drive", "Modo de avanço"), ("afoperation", "Operação AF"),
+        ("afmethod", "Área AF"), ("shootingmodedial", "Modo de exposição")
+    ]
+    func configure(base: URL) {
+        guard client?.base != base else { return }
+        client?.close(); client = CameraTransport(base: base); generation = UUID()
+        settings = []; selectedValues = [:]; capabilities = []; results = []; busy = false
+        status = "Atualize para consultar a câmera."
+    }
+    func refresh() async {
+        guard !busy else { return }
+        guard let client else { status = CameraAPIError.disconnected.localizedDescription; return }
+        guard !CameraSession.shared.active else { status = "Pause o monitoramento antes de consultar ou alterar os controles."; return }
+        busy = true; let token = generation
+        defer { if generation == token { busy = false } }
+        do {
+            let discovery = try await client.json("/ccapi")
+            guard generation == token else { return }
+            var discovered = cameraCapabilities(discovery, base: client.base)
+            if discovered.isEmpty, let developerList = try? await client.json("/ccapi/ver100/topurlfordev") {
+                discovered = cameraCapabilities(developerList, base: client.base)
+            }
+            guard generation == token else { return }
+            capabilities = discovered
+            var loaded: [CameraSetting] = []; var failures: [String] = []
+            for (id, title) in definitions {
+                let unavailable = CameraSetting(id: id, title: title, path: "", value: "", choices: [], writable: false,
+                                                note: "Este controle não foi disponibilizado pela câmera.")
+                guard let capability = discovered.first(where: { $0.get && $0.path.hasSuffix("/shooting/settings/" + id) }) else {
+                    loaded.append(unavailable); continue
+                }
+                do {
+                    let response = try await client.json(capability.path)
+                    guard generation == token else { return }
+                    loaded.append(cameraSetting(response, id: id, title: title, capability: capability) ?? unavailable)
+                } catch { loaded.append(unavailable); failures.append("\(title): \(error.localizedDescription)") }
+            }
+            guard generation == token else { return }
+            settings = loaded; selectedValues = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0.value) }); results = failures
+            status = loaded.allSatisfy { $0.path.isEmpty } ? "A câmera não anunciou controles utilizáveis. Confira a conexão e o modo de fotografia." : "\(loaded.filter { $0.writable }.count) controles editáveis consultados na câmera."
+        } catch { if generation == token { status = error.localizedDescription } }
+    }
+    var pendingCount: Int { settings.filter { $0.writable && selectedValues[$0.id] != nil && selectedValues[$0.id] != $0.value }.count }
+    func stageProfile(name: String) {
+        let candidates: [String: String]
+        switch name {
+        case "Aves em voo": candidates = ["tv": "1/2000", "iso": "auto", "afoperation": "servo"]
+        case "Aves pousadas": candidates = ["tv": "1/800", "iso": "auto"]
+        case "Macro": candidates = ["tv": "1/250", "av": "8.0", "iso": "auto"]
+        case "Paisagem": candidates = ["av": "8.0", "iso": "100"]
+        default: candidates = [:]
+        }
+        var staged: [String] = []; var skipped: [String] = []
+        for key in candidates.keys.sorted() {
+            guard let requested = candidates[key] else { continue }
+            if let setting = settings.first(where: { $0.id == key && $0.writable }), setting.choices.contains(requested) {
+                selectedValues[key] = requested; staged.append("\(setting.title): \(requested)")
+            } else { skipped.append(key.uppercased() + ": valor do perfil indisponível no modo atual") }
+        }
+        results = staged + skipped
+        status = staged.isEmpty ? "Escolha manualmente os valores disponíveis para este perfil." : "Perfil preparado. Revise e toque em Aplicar na câmera."
+    }
+    func applySelection() async {
+        guard !busy, let client else { return }
+        guard !CameraSession.shared.active else { status = "Pause o monitoramento antes de aplicar os ajustes."; return }
+        let changes = settings.filter { $0.writable && selectedValues[$0.id] != nil && selectedValues[$0.id] != $0.value }
+        guard !changes.isEmpty else { status = "Nenhuma alteração selecionada."; return }
+        busy = true; results = []; let token = generation
+        defer { if generation == token { busy = false } }
+        var confirmed = 0
+        for old in changes {
+            guard generation == token, !CameraSession.shared.active, let desired = selectedValues[old.id] else { break }
+            do {
+                let latest = try await client.json(old.path)
+                guard generation == token, !CameraSession.shared.active else { break }
+                guard let capability = capabilities.first(where: { $0.path == old.path && $0.get && $0.put }),
+                      let fresh = cameraSetting(latest, id: old.id, title: old.title, capability: capability),
+                      fresh.writable, fresh.choices.contains(desired) else {
+                    throw CameraAPIError.unavailable("\(old.title): o valor deixou de estar disponível. Atualize os controles.")
+                }
+                _ = try await client.json(old.path, method: "PUT", body: ["value": desired])
+                let response = try await client.json(old.path)
+                guard generation == token else { return }
+                guard let verified = cameraSetting(response, id: old.id, title: old.title, capability: capability) else { throw CameraAPIError.invalidResponse }
+                if let index = settings.firstIndex(where: { $0.id == old.id }) { settings[index] = verified }
+                selectedValues[old.id] = verified.value
+                guard verified.value == desired else { throw CameraAPIError.readback(old.title) }
+                confirmed += 1; results.append("✓ \(old.title): \(desired) confirmado")
+            } catch {
+                guard generation == token else { return }
+                results.append("\(old.title): \(error.localizedDescription)")
+                results.append("Operação interrompida. Os ajustes já confirmados continuam aplicados; consulte a câmera antes de repetir.")
+                break
+            }
+        }
+        guard generation == token else { return }
+        status = "\(confirmed) de \(changes.count) alterações confirmadas na câmera."
+    }
+}
+#endif

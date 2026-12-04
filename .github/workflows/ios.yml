@@ -20,10 +20,8 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
-      - name: Testar nucleo Swift
-        run: |
-          swiftc SELVA/Core.swift Tests/main.swift -o /tmp/wildlife-tests
-          /tmp/wildlife-tests
+      - name: Testar modelos de sessao, camera, campo e imagem
+        run: bash Scripts/test-core.sh
       - name: Preparar XcodeGen
         run: |
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
@@ -31,10 +29,22 @@ jobs:
         run: xcodegen generate
       - name: Compilar sem assinatura
         run: |
-          xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build
-          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release-iphoneos/SELVA.app build/Wildlife-unsigned.app.zip
+          set -euo pipefail
+          mkdir -p build/logs
+          xcodebuild -project SELVA.xcodeproj -scheme SELVA -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee build/logs/xcodebuild.log
+      - name: Empacotar IPA para Sideloadly
+        run: bash Scripts/package-ipa.sh
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: Wildlife-build-sem-assinatura
-          path: ios/build/Wildlife-unsigned.app.zip
+          name: Wildlife-iPhone
+          path: |
+            ios/build/Wildlife.ipa
+            ios/build/Wildlife-unsigned.app.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Wildlife-build-log
+          path: ios/build/logs/*.log
+          if-no-files-found: ignore

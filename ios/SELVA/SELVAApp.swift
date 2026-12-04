@@ -2,14 +2,54 @@ import SwiftUI
 import UIKit
 
 @main struct SELVAApp: App {
-    var body: some Scene { WindowGroup { Dashboard().preferredColorScheme(.dark) } }
+    var body: some Scene { WindowGroup { WildlifeRootView().preferredColorScheme(.dark) } }
+}
+
+struct WildlifeRootView: View {
+    @ObservedObject private var model = CameraSession.shared
+    @State private var selectedTab = 0
+    private let accent = Color(red: 0.8, green: 0, blue: 0)
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack { Dashboard() }
+                .tabItem { Label("Sessão", systemImage: "waveform") }.tag(0)
+            NavigationStack {
+                CameraControlsView(address: model.address, profile: model.profile)
+                    .navigationTitle("Câmera")
+            }.tabItem { Label("Câmera", systemImage: "camera") }.tag(1)
+            NavigationStack {
+                CameraGalleryView(address: model.address, onAnalyze: { image, name, isPreview in
+                    ImageAnalysisStore.shared.analyze(image: image, sourceName: name, isPreview: isPreview)
+                    selectedTab = 4
+                }, onAnalyzeOriginal: { url, name in
+                    ImageAnalysisStore.shared.analyze(fileURL: url, sourceName: name)
+                    selectedTab = 4
+                }).navigationTitle("Fotografias")
+            }.tabItem { Label("Fotos", systemImage: "photo.on.rectangle") }.tag(2)
+            NavigationStack { FieldJournalView().navigationTitle("Campo") }
+                .tabItem { Label("Campo", systemImage: "map") }.tag(3)
+            NavigationStack {
+                AnalysisView().navigationTitle("Análise")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NavigationLink { SpeciesNotebookView() } label: {
+                                Label("Espécies", systemImage: "leaf")
+                            }
+                        }
+                    }
+            }.tabItem { Label("Análise", systemImage: "chart.bar.xaxis") }.tag(4)
+        }.tint(accent)
+    }
 }
 
 struct Dashboard: View {
     @StateObject private var model = CameraSession.shared
+    @ObservedObject private var controls = CameraControl.shared
     @State private var field = false
     @State private var previousBrightness: CGFloat = 0.5
     @State private var exportURL: URL?
+    @State private var showSounds = false
     @Environment(\.scenePhase) private var scenePhase
     private let red = Color(red: 0.8, green: 0, blue: 0)
     private let surface = Color(white: 0.10)
@@ -28,9 +68,10 @@ struct Dashboard: View {
                     panel {
                         HStack { Circle().fill(model.active && model.status.hasPrefix("Conectado") ? Color.green : Color.gray).frame(width: 9,height: 9); Text(model.status).font(.subheadline.weight(.semibold)); Spacer(); Text("\(model.elapsed / 60):\(String(format: "%02d", model.elapsed % 60))").monospacedDigit() }
                         Text(model.backgroundStatus).font(.caption).foregroundStyle(.secondary)
-                        HStack(spacing: 15) { metric("Fotos confirmadas", "\(model.photos)"); metric("Beeps agendados", "\(model.beeps)") }
-                        Button { if model.active { model.stop() } else { model.start() } } label: { Label(model.active ? "Pausar" : "Iniciar sessão", systemImage: model.active ? "pause.fill" : "play.fill").frame(maxWidth:.infinity).padding(6) }.buttonStyle(.borderedProminent).tint(red)
+                        HStack(spacing: 15) { metric("Fotos confirmadas", "\(model.photos)"); metric("Sons agendados", "\(model.beeps)") }
+                        Button { if model.active { model.stop() } else { model.start() } } label: { Label(model.active ? "Pausar" : "Iniciar sessão", systemImage: model.active ? "pause.fill" : "play.fill").frame(maxWidth:.infinity).padding(6) }.buttonStyle(.borderedProminent).tint(red).disabled(!model.active && controls.busy)
                         HStack { Button { model.preview() } label: { Label("Ouvir som", systemImage:"speaker.wave.2") }; Spacer(); Button { previousBrightness = UIScreen.main.brightness; UIScreen.main.brightness = 0.02; field = true } label: { Label("Modo de campo",systemImage:"moon") }.disabled(!model.active) }.font(.subheadline)
+                        Button { showSounds = true } label: { Label("Escolher som do obturador", systemImage: "slider.horizontal.3") }.font(.subheadline)
                     }
                     Text("TELEMETRIA").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
@@ -47,18 +88,18 @@ struct Dashboard: View {
                             VStack(alignment:.leading,spacing:12) {
                                 TextField("IP:porta",text:$model.address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.numbersAndPunctuation).disabled(model.active)
                                 Picker("Aviso sonoro",selection:$model.mode) { ForEach(["Acompanhar rajada","Três beeps no início","Um beep por atualização","Silencioso"],id:\.self) { Text($0).tag($0) } }.disabled(model.active)
-                                Picker("Cadência",selection:$model.fps) { ForEach([8,12,20],id:\.self) { Text("\($0) beeps/s").tag($0) } }.disabled(model.active)
+                                Picker("Cadência",selection:$model.fps) { ForEach([8,12,20],id:\.self) { Text("\($0) sons/s").tag($0) } }.disabled(model.active)
                                 HStack { Text("Volume"); Slider(value:$model.volume,in:0...1); Text("\(Int(model.volume*100))%") }.font(.caption)
                                 Toggle("Solicitar segundo plano",isOn:$model.background).disabled(model.active)
                                 Picker("Duração da sessão",selection:$model.minutes) { ForEach([15,30,60],id:\.self) { Text("\($0) min").tag($0) } }.disabled(model.active)
                                 Toggle("Alertas falados",isOn:$model.voice)
-                                Text("1500 Hz · 24 ms · cadência estimada a partir do contador da câmera").font(.caption).foregroundStyle(.secondary)
+                                Text("Cadência estimada a partir do contador da câmera. Escolha o timbre em Som do obturador.").font(.caption).foregroundStyle(.secondary)
                             }.padding(.top,12)
                         }
                     }
                     panel {
-                        DisclosureGroup("Diário de campo e GPS") {
-                            VStack(alignment:.leading,spacing:10) { Button("Registrar localização atual") { model.getGPS() }; Text(model.gpsText).font(.caption); TextField("Espécie ou ocorrência",text:$model.note); Button("Salvar anotação") { model.addNote() } }
+                        NavigationLink { FieldJournalView().navigationTitle("Campo") } label: {
+                            Label("Trilhas, fotos no mapa e ocorrências", systemImage: "map")
                         }
                     }
                     panel {
@@ -86,6 +127,12 @@ struct Dashboard: View {
                 }.statusBarHidden(true)
             }
         }.onChange(of:scenePhase) { _,phase in if phase == .active && field && !model.active { leaveField() } }.onChange(of:model.active) { _,active in if !active && field { leaveField() } }
+            .sheet(isPresented: $showSounds) {
+                NavigationStack {
+                    SoundSettingsView().navigationTitle("Som do obturador")
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Concluir") { showSounds = false } } }
+                }.preferredColorScheme(.dark)
+            }
     }
     private func leaveField() { UIScreen.main.brightness = previousBrightness; field = false }
     private func panel<C:View>(@ViewBuilder content:()->C) -> some View { VStack(alignment:.leading,spacing:12,content:content).padding(16).frame(maxWidth:.infinity,alignment:.leading).background(surface,in:RoundedRectangle(cornerRadius:16)) }

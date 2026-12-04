@@ -1,0 +1,462 @@
+import Foundation
+import Combine
+import CoreLocation
+import UIKit
+
+private struct FieldJournalIndex: Codable, Sendable {
+    var version = 1
+    var currentID: UUID?
+    var sessions: [FieldSessionSummary] = []
+}
+
+// All JSON encoding and disk I/O run on this actor, away from audio/UI scheduling.
+private actor FieldJournalStore {
+    private let directory: URL
+    private var index = FieldJournalIndex()
+    init(directory: URL) { self.directory = directory }
+
+    private func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+    private func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+    private func file(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString).appendingPathExtension("json") }
+    private func prepareDirectory() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+    }
+    func restore() throws -> (FieldSession?, [FieldSessionSummary], Set<String>) {
+        try prepareDirectory()
+        let url = directory.appendingPathComponent("index.json")
+        if FileManager.default.fileExists(atPath: url.path) {
+            index = try decoder().decode(FieldJournalIndex.self, from: Data(contentsOf: url))
+        }
+        var current: FieldSession?
+        if let id = index.currentID { current = try read(id) }
+        let keys = Set(current?.events.compactMap { $0.photoPath }.map(FieldMath.photoIdentity) ?? [])
+        return (current, index.sessions.sorted { $0.updatedAt > $1.updatedAt }, keys)
+    }
+    func read(_ id: UUID) throws -> FieldSession {
+        try decoder().decode(FieldSession.self, from: Data(contentsOf: file(id)))
+    }
+    func save(_ session: FieldSession, currentID: UUID?) throws -> [FieldSessionSummary] {
+        try prepareDirectory()
+        let data = try encoder().encode(session)
+        try data.write(to: file(session.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        index.currentID = currentID
+        if let i = index.sessions.firstIndex(where: { $0.id == session.id }) {
+            index.sessions[i] = session.summary
+        } else { index.sessions.append(session.summary) }
+        index.sessions.sort { $0.updatedAt > $1.updatedAt }
+        try encoder().encode(index).write(to: directory.appendingPathComponent("index.json"),
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return index.sessions
+    }
+    func export(_ session: FieldSession, gpx: Bool) throws -> URL {
+        let folder = directory.appendingPathComponent("Exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let fileName = "Wildlife-\(Int(session.startedAt.timeIntervalSince1970))-\(session.id.uuidString.prefix(8))"
+        let url = folder.appendingPathComponent(fileName).appendingPathExtension(gpx ? "gpx" : "json")
+        let data: Data
+        if gpx { data = Data(FieldMath.gpx(session).utf8) }
+        else { data = try encoder().encode(session) }
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return url
+    }
+}
+
+@MainActor final class FieldJournal: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = FieldJournal()
+    @Published private(set) var current: FieldSession?
+    @Published private(set) var selectedArchive: FieldSession?
+    @Published private(set) var history: [FieldSessionSummary] = []
+    @Published private(set) var isRecording = false
+    @Published private(set) var isReady = false
+    @Published private(set) var lastLocation: FieldCoordinate?
+    @Published private(set) var locationStatus = "GPS desligado"
+    @Published private(set) var storageStatus = "Abrindo diário…"
+    @Published private(set) var hasReducedAccuracy = false
+
+    private let location = CLLocationManager()
+    private let store: FieldJournalStore
+    private var segmentID = UUID()
+    private var distanceAnchor: FieldCoordinate?
+    private var awaitingTrailPermission = false
+    private var awaitingPositionPermission = false
+    private var requestedTrailName = ""
+    private var eventBuffer: [FieldEvent] = []
+    private var photoKeys = Set<String>()
+    private var pendingPhotos: [(String, Date)] = []
+    private var eventFlushTask: Task<Void, Never>?
+    private var saveTimer: Task<Void, Never>?
+    private var lastSaveTask: Task<Void, Never>?
+    private var lastSaveDate = Date.distantPast
+    private var backgroundObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
+    private let maxPoints = 25_000
+    private let maxEvents = 50_000
+
+    var displayedSession: FieldSession? { selectedArchive ?? current }
+    var isViewingCurrent: Bool { selectedArchive == nil }
+    var latestPhotoPath: String? {
+        eventBuffer.last(where: { $0.kind == .photo })?.photoPath ??
+        current?.events.last(where: { $0.kind == .photo })?.photoPath
+    }
+    var hasFreshPosition: Bool { lastLocation?.isFresh(at: Date()) == true }
+
+    private override init() {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        store = FieldJournalStore(directory: documents.appendingPathComponent("Wildlife/FieldJournal", isDirectory: true))
+        super.init()
+        location.delegate = self
+        location.activityType = .fitness
+        location.desiredAccuracy = kCLLocationAccuracyBest
+        location.distanceFilter = 5
+        location.pausesLocationUpdatesAutomatically = false
+        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+            object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.flushEventBuffer()
+                    self?.persistCurrent()
+                }
+            }
+        foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+            object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.awaitingTrailPermission else { return }
+                    let authorization = self.location.authorizationStatus
+                    if authorization == .authorizedWhenInUse || authorization == .authorizedAlways {
+                        self.awaitingTrailPermission = false
+                        self.beginTracking()
+                    }
+                }
+            }
+        Task { await restore() }
+    }
+
+    private func restore() async {
+        do {
+            let result = try await store.restore()
+            current = result.0
+            history = result.1
+            if current?.wasRecording == true {
+                current?.wasRecording = false
+                current?.interruptionRecovered = true
+                current?.updatedAt = Date()
+                storageStatus = "Percurso recuperado. Toque em Iniciar trilha para continuar em um novo trecho."
+            } else { storageStatus = "Diário salvo neste iPhone" }
+            photoKeys = result.2
+            isReady = true
+            if current?.interruptionRecovered == true { persistCurrent() }
+            let queued = pendingPhotos
+            pendingPhotos.removeAll(keepingCapacity: false)
+            for (path, time) in queued { recordPhoto(path: path, receivedAt: time) }
+        } catch {
+            storageStatus = "Não foi possível abrir o diário: \(error.localizedDescription). Os arquivos existentes foram preservados."
+        }
+    }
+
+    func retryOpening() {
+        guard !isReady else { return }
+        Task { await restore() }
+    }
+
+    private func defaultName(_ now: Date) -> String {
+        "Saída de campo · " + now.formatted(date: .abbreviated, time: .shortened)
+    }
+    private func ensureCurrent() {
+        if current == nil {
+            let now = Date()
+            current = FieldSession(name: defaultName(now), startedAt: now, updatedAt: now)
+            photoKeys.removeAll(keepingCapacity: true)
+        }
+    }
+
+    func newJournal(name: String = "") async {
+        guard isReady, !isRecording else { return }
+        flushEventBuffer()
+        saveTimer?.cancel(); saveTimer = nil
+        if var old = current {
+            old.endedAt = Date(); old.updatedAt = Date(); old.wasRecording = false
+            enqueueSave(old, currentID: nil)
+        }
+        let now = Date()
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        current = FieldSession(name: clean.isEmpty ? defaultName(now) : clean, startedAt: now, updatedAt: now)
+        selectedArchive = nil
+        photoKeys.removeAll(keepingCapacity: true)
+        segmentID = UUID()
+        distanceAnchor = nil
+        persistCurrent()
+        await lastSaveTask?.value
+    }
+
+    func startTrail(name: String = "") {
+        guard isReady, !isRecording else { return }
+        guard UIApplication.shared.applicationState == .active else {
+            locationStatus = "Abra o Wildlife para iniciar o GPS da trilha."
+            return
+        }
+        requestedTrailName = name
+        switch location.authorizationStatus {
+        case .notDetermined:
+            awaitingTrailPermission = true
+            locationStatus = "Autorize a localização para registrar o percurso."
+            location.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways: beginTracking()
+        case .denied, .restricted:
+            locationStatus = "Localização não autorizada. Ajuste a permissão do Wildlife nos Ajustes."
+        @unknown default: locationStatus = "Permissão de localização indisponível."
+        }
+    }
+
+    private func beginTracking() {
+        guard UIApplication.shared.applicationState == .active else {
+            awaitingTrailPermission = true
+            locationStatus = "GPS autorizado · aguardando o Wildlife voltar à tela."
+            return
+        }
+        ensureCurrent()
+        if !requestedTrailName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            current?.name = String(requestedTrailName.prefix(120))
+        }
+        requestedTrailName = ""
+        selectedArchive = nil
+        current?.wasRecording = true
+        current?.interruptionRecovered = false
+        current?.updatedAt = Date()
+        isRecording = true
+        segmentID = UUID()
+        distanceAnchor = nil
+        hasReducedAccuracy = location.accuracyAuthorization == .reducedAccuracy
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        location.allowsBackgroundLocationUpdates = modes.contains("location")
+        location.showsBackgroundLocationIndicator = true
+        location.startUpdatingLocation()
+        locationStatus = hasReducedAccuracy ? "Trilha iniciada · localização aproximada" : "Trilha iniciada · buscando posição GPS"
+        if !modes.contains("location") { locationStatus += " · mantenha o app aberto" }
+        persistCurrent()
+    }
+
+    func stopTrail() async {
+        awaitingTrailPermission = false
+        isRecording = false
+        location.stopUpdatingLocation()
+        location.allowsBackgroundLocationUpdates = false
+        current?.wasRecording = false
+        current?.updatedAt = Date()
+        locationStatus = "Trilha parada · GPS desligado"
+        flushEventBuffer()
+        persistCurrent()
+        await lastSaveTask?.value
+    }
+
+    func requestPosition() {
+        guard isReady else { return }
+        switch location.authorizationStatus {
+        case .notDetermined:
+            awaitingPositionPermission = true
+            location.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            locationStatus = "Buscando posição atual…"
+            location.requestLocation()
+        default: locationStatus = "Localização não autorizada. O registro pode ser salvo sem coordenadas."
+        }
+    }
+
+    // Called by CameraSession after audio scheduling. No encoding, disk I/O or map rebuild here.
+    func recordPhoto(path: String, receivedAt: Date = Date()) {
+        guard isReady else {
+            if pendingPhotos.count < 5_000 { pendingPhotos.append((path, receivedAt)) }
+            return
+        }
+        ensureCurrent()
+        let key = FieldMath.photoIdentity(path)
+        guard photoKeys.insert(key).inserted else { return }
+        let fix = lastLocation.flatMap { $0.isFresh(at: receivedAt) ? $0 : nil }
+        eventBuffer.append(FieldEvent(kind: .photo, severity: .information, timestamp: receivedAt,
+            coordinate: fix, note: "", photoPath: path, radiusMeters: nil, speciesName: nil,
+            locationBasis: "GPS próximo à notificação recebida no iPhone; exposição não medida"))
+        scheduleEventFlush()
+    }
+
+    func addEvent(kind: FieldEventKind, severity: FieldSeverity, note: String,
+                  radiusMeters: Double? = nil, speciesName: String? = nil, photoPath: String? = nil) {
+        guard isReady, kind != .photo else { return }
+        ensureCurrent()
+        let now = Date()
+        let fix = lastLocation.flatMap { $0.isFresh(at: now) ? $0 : nil }
+        let species = speciesName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        eventBuffer.append(FieldEvent(kind: kind, severity: severity, timestamp: now, coordinate: fix,
+            note: String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4_000)),
+            photoPath: photoPath,
+            radiusMeters: kind == .risk ? min(1_000, max(0, radiusMeters ?? 50)) : nil,
+            speciesName: (species?.isEmpty == false) ? String(species!.prefix(200)) : nil,
+            locationBasis: "Posição do iPhone no registro manual"))
+        selectedArchive = nil
+        flushEventBuffer()
+        persistCurrent()
+    }
+
+    private func scheduleEventFlush() {
+        guard eventFlushTask == nil else { return }
+        eventFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.eventFlushTask = nil
+            self?.flushEventBuffer()
+        }
+    }
+
+    private func flushEventBuffer() {
+        eventFlushTask?.cancel(); eventFlushTask = nil
+        guard !eventBuffer.isEmpty else { return }
+        ensureCurrent()
+        rotateIfNeeded(extraEvents: eventBuffer.count)
+        current?.events.append(contentsOf: eventBuffer)
+        current?.updatedAt = Date()
+        eventBuffer.removeAll(keepingCapacity: true)
+        schedulePersistence()
+    }
+
+    private func rotateIfNeeded(extraEvents: Int = 0) {
+        guard var old = current, old.points.count >= maxPoints || old.events.count + extraEvents > maxEvents else { return }
+        let now = Date()
+        old.endedAt = now; old.updatedAt = now; old.wasRecording = false
+        enqueueSave(old, currentID: nil)
+        current = FieldSession(name: String(old.name.prefix(100)) + " · continuação", startedAt: now,
+                               updatedAt: now, wasRecording: isRecording)
+        segmentID = UUID()
+        distanceAnchor = nil
+        // Keep a small recent deduplication window across a volume boundary.
+        photoKeys = Set((old.events.suffix(100).compactMap { $0.photoPath } + eventBuffer.compactMap { $0.photoPath }).map(FieldMath.photoIdentity))
+        storageStatus = "Saída dividida em volumes; os registros anteriores permanecem no histórico."
+    }
+
+    private func schedulePersistence() {
+        guard saveTimer == nil else { return }
+        let delay = max(0, 10 - Date().timeIntervalSince(lastSaveDate))
+        saveTimer = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            guard !Task.isCancelled else { return }
+            self?.saveTimer = nil
+            self?.persistCurrent()
+        }
+    }
+
+    private func persistCurrent() {
+        saveTimer?.cancel(); saveTimer = nil
+        guard let snapshot = current else { return }
+        lastSaveDate = Date()
+        enqueueSave(snapshot, currentID: snapshot.id)
+    }
+
+    private func enqueueSave(_ snapshot: FieldSession, currentID: UUID?) {
+        let previous = lastSaveTask
+        let storage = store
+        lastSaveTask = Task { [weak self] in
+            await previous?.value
+            do {
+                let summaries = try await storage.save(snapshot, currentID: currentID)
+                self?.history = summaries
+                if self?.current?.id == snapshot.id {
+                    self?.storageStatus = "Salvo no iPhone às " + Date().formatted(date: .omitted, time: .standard)
+                }
+            } catch { self?.storageStatus = "Falha ao salvar o diário: \(error.localizedDescription)" }
+        }
+    }
+
+    func showCurrent() { selectedArchive = nil }
+
+    func selectSession(_ id: UUID) async {
+        if id == current?.id { selectedArchive = nil; return }
+        await lastSaveTask?.value
+        do { selectedArchive = try await store.read(id) }
+        catch { storageStatus = "Não foi possível abrir esta saída: \(error.localizedDescription)" }
+    }
+
+    func exportSelectedJSON() async -> URL? { await exportSelected(gpx: false) }
+    func exportSelectedGPX() async -> URL? { await exportSelected(gpx: true) }
+
+    private func exportSelected(gpx: Bool) async -> URL? {
+        flushEventBuffer()
+        persistCurrent()
+        await lastSaveTask?.value
+        guard let selected = displayedSession else { return nil }
+        do { return try await store.export(selected, gpx: gpx) }
+        catch { storageStatus = "Falha na exportação: \(error.localizedDescription)"; return nil }
+    }
+
+    private func receive(_ locations: [CLLocation]) {
+        let now = Date()
+        for fix in locations.sorted(by: { $0.timestamp < $1.timestamp }) {
+            let coordinate = FieldCoordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
+                altitude: fix.verticalAccuracy >= 0 && fix.altitude.isFinite ? fix.altitude : nil,
+                horizontalAccuracy: fix.horizontalAccuracy, sampledAt: fix.timestamp)
+            guard coordinate.isFresh(at: now) else { continue }
+            if let lastLocation, coordinate.sampledAt < lastLocation.sampledAt { continue }
+            lastLocation = coordinate
+            hasReducedAccuracy = location.accuracyAuthorization == .reducedAccuracy
+            locationStatus = (isRecording ? "Gravando trilha" : "Posição atualizada") + " · GPS ±\(Int(coordinate.horizontalAccuracy.rounded())) m"
+            guard isRecording else { continue }
+            ensureCurrent(); rotateIfNeeded()
+            if let previous = current?.points.last, previous.segmentID == segmentID {
+                let seconds = coordinate.sampledAt.timeIntervalSince(previous.coordinate.sampledAt)
+                guard seconds > 0 else { continue }
+                let distance = FieldMath.distance(previous.coordinate, coordinate)
+                // A large sampling gap starts a new segment instead of drawing a fictitious straight route.
+                if seconds > 120 { segmentID = UUID(); distanceAnchor = nil }
+                else {
+                    guard distance / seconds < 55 else { continue }
+                    guard distance >= 5 || seconds >= 15 else { continue }
+                }
+            }
+            if let anchor = distanceAnchor {
+                let progress = FieldMath.distance(anchor, coordinate)
+                let threshold = max(5, min(20, (anchor.horizontalAccuracy + coordinate.horizontalAccuracy) / 2))
+                if progress >= threshold {
+                    current?.distanceMeters += progress
+                    distanceAnchor = coordinate
+                }
+            } else { distanceAnchor = coordinate }
+            current?.points.append(FieldTrackPoint(segmentID: segmentID, coordinate: coordinate))
+            current?.updatedAt = now
+            schedulePersistence()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            let status = self.location.authorizationStatus
+            self.hasReducedAccuracy = self.location.accuracyAuthorization == .reducedAccuracy
+            switch status {
+            case .authorizedWhenInUse, .authorizedAlways:
+                if self.awaitingTrailPermission {
+                    self.awaitingTrailPermission = false
+                    self.beginTracking()
+                } else if self.awaitingPositionPermission {
+                    self.awaitingPositionPermission = false
+                    self.location.requestLocation()
+                }
+            case .denied, .restricted:
+                self.awaitingTrailPermission = false; self.awaitingPositionPermission = false
+                if self.isRecording { await self.stopTrail() }
+                self.locationStatus = "GPS não autorizado · registros manuais continuam disponíveis."
+            default: break
+            }
+        }
+    }
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        Task { @MainActor in self.receive(locations) }
+    }
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let message = error.localizedDescription
+        Task { @MainActor in self.locationStatus = "GPS temporariamente indisponível: \(message)" }
+    }
+}
