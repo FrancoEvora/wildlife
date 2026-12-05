@@ -90,12 +90,15 @@ struct FieldSession: Codable, Identifiable, Sendable {
     var distanceMeters: Double = 0
     var points: [FieldTrackPoint] = []
     var events: [FieldEvent] = []
+    // Optional preserves decoding of locally recorded journals from earlier versions.
+    var importedSource: String? = nil
 
     var summary: FieldSessionSummary {
         FieldSessionSummary(id: id, name: name, startedAt: startedAt, updatedAt: updatedAt,
                             endedAt: endedAt, distanceMeters: distanceMeters, points: points.count,
                             photos: events.filter { $0.kind == .photo }.count,
-                            occurrences: events.filter { $0.kind != .photo }.count)
+                            occurrences: events.filter { $0.kind != .photo }.count,
+                            recordedDurationSeconds: FieldMath.recordedDuration(points))
     }
 }
 
@@ -109,9 +112,21 @@ struct FieldSessionSummary: Codable, Identifiable, Sendable {
     var points: Int
     var photos: Int
     var occurrences: Int
+    var recordedDurationSeconds: Double? = nil
 }
 
 enum FieldMath {
+    static func recordedDuration(_ points: [FieldTrackPoint]) -> TimeInterval {
+        var total = 0.0
+        for index in points.indices.dropFirst() {
+            let previous = points[index - 1], current = points[index]
+            guard previous.segmentID == current.segmentID else { continue }
+            let seconds = current.coordinate.sampledAt.timeIntervalSince(previous.coordinate.sampledAt)
+            if seconds.isFinite && seconds > 0 { total += seconds }
+        }
+        return total
+    }
+
     static func distance(_ a: FieldCoordinate, _ b: FieldCoordinate) -> Double {
         guard a.isValid, b.isValid else { return 0 }
         let radians = Double.pi / 180

@@ -13,6 +13,7 @@ struct ImageMetrics: Sendable {
     let highlightClippingPercent: Double
     let laplacianVariance: Double
     let centerLaplacianVariance: Double
+    let peripheryLaplacianVariance: Double
 
     static func measureRGBA(_ pixels: [UInt8], width: Int, height: Int) -> ImageMetrics? {
         guard width >= 3, height >= 3, width <= 4096, height <= 4096,
@@ -39,12 +40,13 @@ struct ImageMetrics: Sendable {
             if value <= 2 { shadows += 1 }
             if value >= 253 { highlights += 1 }
         }
-        func variance(xRange: Range<Int>, yRange: Range<Int>) -> Double {
+        func variance(xRange: Range<Int>, yRange: Range<Int>, excludeCenter: Bool = false) -> Double {
             var n = 0.0
             var mean = 0.0
             var squaredDifference = 0.0
             for y in yRange {
                 for x in xRange {
+                    if excludeCenter && x >= width / 4 && x < width * 3 / 4 && y >= height / 4 && y < height * 3 / 4 { continue }
                     let index = y * width + x
                     let edge = luma[index - 1] + luma[index + 1]
                         + luma[index - width] + luma[index + width] - 4 * luma[index]
@@ -64,6 +66,7 @@ struct ImageMetrics: Sendable {
                             shadowClippingPercent: Double(shadows) * 100 / Double(count),
                             highlightClippingPercent: Double(highlights) * 100 / Double(count),
                             laplacianVariance: variance(xRange: 1..<(width - 1), yRange: 1..<(height - 1)),
-                            centerLaplacianVariance: variance(xRange: centerX, yRange: centerY))
+                            centerLaplacianVariance: variance(xRange: centerX, yRange: centerY),
+                            peripheryLaplacianVariance: variance(xRange: 1..<(width - 1), yRange: 1..<(height - 1), excludeCenter: true))
     }
 }

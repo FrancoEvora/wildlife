@@ -20,6 +20,8 @@ struct SubjectCandidate: Identifiable, Sendable {
 }
 
 struct ImageAnalysisResult: Sendable {
+    let id: UUID
+    let metadata: PhotoEXIF
     let sourceName: String
     let sourceWidth: Int
     let sourceHeight: Int
@@ -34,12 +36,12 @@ struct ImageAnalysisResult: Sendable {
 }
 
 // UIImage and CGImage are treated as immutable inputs; no worker mutates a shared image.
-private enum AnalysisInput: @unchecked Sendable {
+enum AnalysisInput: @unchecked Sendable {
     case image(UIImage)
     case data(Data)
     case file(URL)
 }
-private struct AnalysisOutput: @unchecked Sendable {
+struct AnalysisOutput: @unchecked Sendable {
     let preview: UIImage
     let result: ImageAnalysisResult
 }
@@ -123,16 +125,17 @@ private enum ImageAnalysisError: LocalizedError {
     }
 }
 
-private enum ImageAnalysisWorker {
-    static func run(_ input: AnalysisInput, name: String, isPreview: Bool) throws -> AnalysisOutput {
+enum ImageAnalysisWorker {
+    static func run(_ input: AnalysisInput, name: String, isPreview: Bool, classify: Bool = true) throws -> AnalysisOutput {
         try Task.checkCancellation()
         let cgImage: CGImage
         let sourceWidth: Int
         let sourceHeight: Int
         var exposure: [String] = []
+        var photoMetadata = PhotoEXIF()
         switch input {
         case .file(let url):
-            return try run(.data(readFile(url)), name: name, isPreview: isPreview)
+            return try run(.data(readFile(url)), name: name, isPreview: isPreview, classify: classify)
         case .data(let data):
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -146,8 +149,20 @@ private enum ImageAnalysisWorker {
             sourceWidth = (metadata[kCGImagePropertyPixelWidth as String] as? NSNumber)?.intValue ?? image.width
             sourceHeight = (metadata[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue ?? image.height
             let exif = metadata[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+            let tiff = metadata[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+            let aux = metadata[kCGImagePropertyExifAuxDictionary as String] as? [String: Any] ?? [:]
+            photoMetadata.camera = (tiff[kCGImagePropertyTIFFModel as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            photoMetadata.lens = ((exif[kCGImagePropertyExifLensModel as String] ?? aux[kCGImagePropertyExifAuxLensModel as String]) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            photoMetadata.focalMM = PhotoEXIF.positive((exif[kCGImagePropertyExifFocalLength as String] as? NSNumber)?.doubleValue)
+            photoMetadata.aperture = PhotoEXIF.positive((exif[kCGImagePropertyExifFNumber as String] as? NSNumber)?.doubleValue)
+            photoMetadata.shutterSeconds = PhotoEXIF.positive((exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue)
+            photoMetadata.iso = PhotoEXIF.positive((exif[kCGImagePropertyExifISOSpeedRatings as String] as? [NSNumber])?.first?.doubleValue)
+            let offset = exif["OffsetTimeOriginal"] as? String
+            photoMetadata.capturedAt = PhotoEXIF.captureDate(date: exif[kCGImagePropertyExifDateTimeOriginal as String] as? String,
+                subsecond: exif[kCGImagePropertyExifSubsecTimeOriginal as String] as? String, offset: offset)
+            photoMetadata.captureDateHasOffset = offset != nil
             if let seconds = (exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue, seconds > 0 {
-                exposure.append(seconds < 1 ? "1/\(Int((1 / seconds).rounded())) s" : String(format: "%.2f s", seconds))
+                exposure.append(exposureTimeText(seconds))
             }
             if let aperture = (exif[kCGImagePropertyExifFNumber as String] as? NSNumber)?.doubleValue {
                 exposure.append(String(format: "f/%.1f", aperture))
@@ -192,16 +207,16 @@ private enum ImageAnalysisWorker {
         var aesthetics: Double?
         var utility: Bool?
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-        do {
+        if classify { do {
             let request = VNClassifyImageRequest()
             request.preferBackgroundProcessing = true
             try handler.perform([request])
             subjects = (request.results ?? []).sorted { $0.confidence > $1.confidence }
                 .filter { $0.confidence >= 0.05 }.prefix(5)
                 .map { SubjectCandidate(label: $0.identifier, confidence: Double($0.confidence)) }
-        } catch { notices.append("Classificação de assunto indisponível: \(error.localizedDescription)") }
+        } catch { notices.append("Classificação de assunto indisponível: \(error.localizedDescription)") } }
         try Task.checkCancellation()
-        do {
+        if classify { do {
             let request = VNCalculateImageAestheticsScoresRequest()
             request.preferBackgroundProcessing = true
             try handler.perform([request])
@@ -209,13 +224,13 @@ private enum ImageAnalysisWorker {
                 aesthetics = Double(score.overallScore)
                 utility = score.isUtility
             }
-        } catch { notices.append("Avaliação visual indisponível neste processamento.") }
+        } catch { notices.append("Avaliação visual indisponível neste processamento.") } }
         try Task.checkCancellation()
         if isPreview { notices.append("Medições feitas sobre a prévia da câmera, não sobre os dados RAW do sensor.") }
         if metrics.highlightClippingPercent > 1 { notices.append("Há áreas próximas do branco máximo. Verifique se são reflexos ou detalhes que deseja preservar.") }
         if metrics.shadowClippingPercent > 1 { notices.append("Há áreas próximas do preto mínimo. Sombras profundas podem ser uma escolha da fotografia.") }
-        if subjects.isEmpty { notices.append("O classificador não trouxe sugestões com score suficiente nesta imagem.") }
-        let result = ImageAnalysisResult(sourceName: name, sourceWidth: sourceWidth, sourceHeight: sourceHeight,
+        if classify && subjects.isEmpty { notices.append("O classificador não trouxe sugestões com score suficiente nesta imagem.") }
+        let result = ImageAnalysisResult(id: UUID(), metadata: photoMetadata, sourceName: name, sourceWidth: sourceWidth, sourceHeight: sourceHeight,
                                          isPreview: isPreview, measuredAt: Date(), metrics: metrics,
                                          subjects: subjects, aestheticsScore: aesthetics,
                                          isUtilityImage: utility, notices: notices, exposureMetadata: exposure)

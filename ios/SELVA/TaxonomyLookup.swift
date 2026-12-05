@@ -10,17 +10,6 @@ struct TaxonSuggestion: Identifiable {
     var sourceURL: URL { URL(string: "https://www.gbif.org/species/\(id)")! }
 }
 
-struct SpeciesIdentification: Identifiable, Codable {
-    var id = UUID()
-    var createdAt = Date()
-    var photo: String
-    var scientificName: String
-    var commonName: String
-    var taxonKey: Int?
-    var confirmedByUser: Bool
-    var note: String
-}
-
 /// Taxonomic name lookup is deliberately separate from image classification.
 /// Only the typed name is sent to GBIF after the user taps Search.
 @MainActor final class TaxonomyLookup: ObservableObject {
@@ -79,27 +68,56 @@ struct SpeciesIdentification: Identifiable, Codable {
         }
     }
 
-    func save(photo: String, scientificName: String, commonName: String, taxonKey: Int?, confirmed: Bool, note: String) async -> Bool {
+    func save(id: UUID = UUID(), photo: String, scientificName: String, commonName: String,
+              taxonKey: Int?, confirmed: Bool, note: String, observedAt: Date = Date(),
+              habitat: String = "", behavior: String = "", coordinate: FieldCoordinate? = nil,
+              photoOrigin: String? = nil, attachments: [FieldAttachment] = [], hideLocation: Bool = true) async -> Bool {
         guard !saving, ready else { return false }
         let scientific = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
         let common = commonName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !scientific.isEmpty || !common.isEmpty else { message = "Informe o nome popular ou científico."; return false }
+        guard observedAt.timeIntervalSince1970.isFinite, attachments.count <= 8,
+              attachments.allSatisfy(\.hasSafeFilename), coordinate == nil || coordinate?.isValid == true else {
+            message = "Revise a data, localização e anexos do registro."; return false
+        }
         saving = true
         defer { saving = false }
         var updated = identifications
-        updated.insert(SpeciesIdentification(photo: String(photo.prefix(2048)), scientificName: String(scientific.prefix(250)), commonName: String(common.prefix(250)), taxonKey: taxonKey, confirmedByUser: confirmed, note: String(note.prefix(4000))), at: 0)
+        let old = updated.first { $0.id == id }
+        let entry = SpeciesIdentification(id: id, createdAt: old?.createdAt ?? Date(),
+            photo: String(photo.prefix(2048)), scientificName: String(scientific.prefix(250)),
+            commonName: String(common.prefix(250)), taxonKey: taxonKey, confirmedByUser: confirmed,
+            note: String(note.prefix(4000)), observedAt: observedAt, habitat: String(habitat.prefix(250)),
+            behavior: String(behavior.prefix(1000)), coordinate: coordinate, photoOrigin: photoOrigin,
+            attachments: attachments.isEmpty ? nil : attachments, hideLocationOnExport: hideLocation)
+        if let index = updated.firstIndex(where: { $0.id == id }) { updated[index] = entry }
+        else { updated.insert(entry, at: 0) }
         do {
             try await storage.write(updated)
-            identifications = updated
+            identifications = updated.sorted { $0.observationDate > $1.observationDate }
             message = confirmed ? "Identificação registrada como confirmada por você." : "Hipótese de identificação salva."
             return true
         } catch { message = "Não foi possível salvar: \(error.localizedDescription)"; return false }
     }
 
-    func export() async -> URL? {
-        do { return try await storage.export(identifications) }
+    func delete(_ id: UUID) async -> Bool {
+        guard !saving, ready else { return false }
+        saving = true
+        defer { saving = false }
+        let updated = identifications.filter { $0.id != id }
+        do {
+            try await storage.write(updated)
+            identifications = updated
+            message = "Registro excluído. Fotos e gravações originais foram preservadas."
+            return true
+        } catch { message = "Não foi possível excluir: \(error.localizedDescription)"; return false }
+    }
+
+    func export(format: String = "json", includeCoordinates: Bool = false) async -> URL? {
+        do { return try await storage.export(identifications, format: format, includeCoordinates: includeCoordinates) }
         catch { message = "Falha na exportação: \(error.localizedDescription)"; return nil }
     }
+
 }
 
 private actor IdentificationStorage {
@@ -118,83 +136,17 @@ private actor IdentificationStorage {
         let data = try JSONEncoder().encode(records)
         try data.write(to: folder().appendingPathComponent("identifications.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
-    func export(_ records: [SpeciesIdentification]) throws -> URL {
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Wildlife-especies-\(UUID().uuidString).json")
-        try encoder.encode(records).write(to: url, options: .atomic)
+    func export(_ records: [SpeciesIdentification], format: String, includeCoordinates: Bool) throws -> URL {
+        let ext = format == "csv" ? "csv" : "json"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Wildlife-especies-\(UUID().uuidString).\(ext)")
+        if ext == "csv" {
+            try SpeciesExport.csv(records, includeCoordinates: includeCoordinates).write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(records.map { $0.exportCopy(includeCoordinates: includeCoordinates) }).write(to: url, options: .atomic)
+        }
         return url
     }
+
 }
 
-struct SpeciesNotebookView: View {
-    @ObservedObject private var model = TaxonomyLookup.shared
-    @ObservedObject private var analysis = ImageAnalysisStore.shared
-    @State private var query = ""
-    @State private var scientificName = ""
-    @State private var commonName = ""
-    @State private var photo = ""
-    @State private var selectedKey: Int?
-    @State private var selectedName = ""
-    @State private var confirmed = false
-    @State private var note = ""
-    @State private var exportURL: URL?
-
-    var body: some View {
-        Form {
-            Section("Identificação da espécie") {
-                Text("A análise da imagem sugere assuntos. Aqui você registra a espécie como hipótese ou como identificação confirmada por você.").font(.footnote).foregroundStyle(.secondary)
-                TextField("Nome popular ou científico para consultar", text: $query)
-                Button { model.search(query) } label: {
-                    Label(model.searching ? "Consultando…" : "Consultar nomes no GBIF", systemImage: "magnifyingglass")
-                }.disabled(model.searching || query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
-                Text("A consulta usa internet e envia somente o nome digitado ao GBIF.").font(.caption).foregroundStyle(.secondary)
-                ForEach(model.suggestions) { suggestion in
-                    HStack {
-                        Button {
-                            scientificName = suggestion.scientificName; commonName = suggestion.commonName
-                            selectedKey = suggestion.id; selectedName = suggestion.scientificName; confirmed = false
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(suggestion.scientificName).italic()
-                                if !suggestion.commonName.isEmpty { Text(suggestion.commonName).font(.caption) }
-                                Text([suggestion.family, suggestion.status].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Link(destination: suggestion.sourceURL) { Image(systemName: "arrow.up.right.square") }
-                    }
-                }
-            }
-            Section("Registrar na fotografia") {
-                TextField("Fotografia ou referência", text: $photo).textInputAutocapitalization(.never)
-                TextField("Nome popular", text: $commonName)
-                TextField("Nome científico", text: $scientificName).textInputAutocapitalization(.never)
-                Toggle("Confirmada por mim", isOn: $confirmed)
-                TextField("Características observadas e dúvidas", text: $note, axis: .vertical).lineLimit(3...6)
-                Button("Salvar identificação") {
-                    Task {
-                        let key = scientificName == selectedName ? selectedKey : nil
-                        if await model.save(photo: photo, scientificName: scientificName, commonName: commonName, taxonKey: key, confirmed: confirmed, note: note) { note = "" }
-                    }
-                }.disabled(!model.ready || model.saving || (scientificName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && commonName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-                Text(model.message).font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Registros salvos · \(model.identifications.count)") {
-                if model.identifications.isEmpty { Text("Suas identificações ficam salvas neste iPhone.").foregroundStyle(.secondary) }
-                ForEach(model.identifications.prefix(100)) { entry in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.scientificName.isEmpty ? entry.commonName : entry.scientificName).font(.headline)
-                        Text(entry.confirmedByUser ? "Confirmada pelo usuário" : "Hipótese a confirmar").font(.caption).foregroundStyle(entry.confirmedByUser ? Color.green : Color.orange)
-                        Text((entry.photo as NSString).lastPathComponent).font(.caption)
-                        Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
-                        if !entry.note.isEmpty { Text(entry.note).font(.footnote) }
-                    }
-                }
-                if model.identifications.count > 100 { Text("Os 100 registros mais recentes estão exibidos. A exportação inclui todos.").font(.caption) }
-                Button("Preparar exportação JSON") { Task { exportURL = await model.export() } }.disabled(model.identifications.isEmpty)
-                if let exportURL { ShareLink("Compartilhar identificações", item: exportURL) }
-            }
-        }.navigationTitle("Espécies")
-            .onAppear { if photo.isEmpty { photo = analysis.sourceName } }
-    }
-}

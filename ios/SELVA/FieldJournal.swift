@@ -7,6 +7,7 @@ private struct FieldJournalIndex: Codable, Sendable {
     var version = 1
     var currentID: UUID?
     var sessions: [FieldSessionSummary] = []
+    var deletedIDs: [UUID]? = nil
 }
 
 // All JSON encoding and disk I/O run on this actor, away from audio/UI scheduling.
@@ -49,16 +50,47 @@ private actor FieldJournalStore {
     }
     func save(_ session: FieldSession, currentID: UUID?) throws -> [FieldSessionSummary] {
         try prepareDirectory()
+        guard !(index.deletedIDs ?? []).contains(session.id) else {
+            throw TrailFileError.invalid("Esta trilha já foi excluída.")
+        }
         let data = try encoder().encode(session)
         try data.write(to: file(session.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        index.currentID = currentID
-        if let i = index.sessions.firstIndex(where: { $0.id == session.id }) {
-            index.sessions[i] = session.summary
-        } else { index.sessions.append(session.summary) }
-        index.sessions.sort { $0.updatedAt > $1.updatedAt }
-        try encoder().encode(index).write(to: directory.appendingPathComponent("index.json"),
-            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var next = index
+        next.currentID = currentID
+        if let i = next.sessions.firstIndex(where: { $0.id == session.id }) {
+            next.sessions[i] = session.summary
+        } else { next.sessions.append(session.summary) }
+        next.sessions.sort { $0.updatedAt > $1.updatedAt }
+        try writeIndex(next)
         return index.sessions
+    }
+    private func writeIndex(_ next: FieldJournalIndex) throws {
+        try encoder().encode(next).write(to: directory.appendingPathComponent("index.json"),
+            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        index = next
+    }
+    func delete(_ id: UUID) throws -> [FieldSessionSummary] {
+        var next = index
+        next.sessions.removeAll { $0.id == id }
+        if next.currentID == id { next.currentID = nil }
+        var deleted = Set(next.deletedIDs ?? []); deleted.insert(id); next.deletedIDs = Array(deleted)
+        // Commit a tombstone before unlinking: a late queued save can never resurrect this journal.
+        try writeIndex(next)
+        try? FileManager.default.removeItem(at: file(id))
+        return index.sessions
+    }
+    func exportTrail(_ session: FieldSession, format: TrailArchiveFormat) throws -> URL {
+        let folder = directory.appendingPathComponent("Exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Wildlife-" + String(session.id.uuidString.prefix(8))).appendingPathExtension(format.rawValue)
+        let data: Data
+        switch format {
+        case .gpx: data = Data(FieldMath.gpx(session).utf8)
+        case .kml: data = Data(TrailManagement.kml(session).utf8)
+        case .kmz: data = TrailKMZ.pack(kml: TrailManagement.kml(session))
+        }
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return url
     }
     func export(_ session: FieldSession, gpx: Bool) throws -> URL {
         let folder = directory.appendingPathComponent("Exports", isDirectory: true)
@@ -419,6 +451,99 @@ private actor FieldJournalStore {
 
     func showCurrent() { selectedArchive = nil }
 
+    func canManage(_ id: UUID) -> Bool {
+        guard isReady, !isChangingJournal else { return false }
+        if id == current?.id && (isRecording || CameraSession.shared.active) { return false }
+        let guide = TrailGuidanceController.shared
+        if guide.isStarting || (guide.isGuiding && guide.sourceSession?.id == id) { return false }
+        return true
+    }
+
+    private func replayPendingPhotos() {
+        let queued = pendingPhotos; pendingPhotos.removeAll(keepingCapacity: false)
+        for photo in queued { recordPhoto(path: photo.path, receivedAt: photo.time, origin: photo.origin) }
+    }
+
+    @discardableResult func renameSession(_ id: UUID, name: String) async -> Bool {
+        guard canManage(id), let clean = TrailManagement.cleanName(name) else {
+            storageStatus = "Digite um nome e encerre a gravação/orientação desta trilha antes de alterá-la."
+            return false
+        }
+        isChangingJournal = true
+        defer { isChangingJournal = false; replayPendingPhotos() }
+        flushEventBuffer(); saveTimer?.cancel(); saveTimer = nil
+        if let current { guard await enqueueSave(current, currentID: current.id).value else { return false } }
+        else { _ = await lastSaveTask?.value }
+        do {
+            var session = try await store.read(id)
+            session.name = clean; session.updatedAt = Date()
+            history = try await store.save(session, currentID: current?.id)
+            if current?.id == id { current = session }
+            if selectedArchive?.id == id { selectedArchive = session }
+            storageStatus = "Trilha renomeada e salva."
+            return true
+        } catch { storageStatus = "Não foi possível renomear: \(error.localizedDescription)"; return false }
+    }
+
+    @discardableResult func deleteSession(_ id: UUID) async -> Bool {
+        guard canManage(id) else {
+            storageStatus = "Encerre a gravação/orientação desta trilha antes de excluí-la."
+            return false
+        }
+        isChangingJournal = true
+        defer { isChangingJournal = false; replayPendingPhotos() }
+        flushEventBuffer(); saveTimer?.cancel(); saveTimer = nil
+        if let current { guard await enqueueSave(current, currentID: current.id).value else { return false } }
+        else { _ = await lastSaveTask?.value }
+        do {
+            history = try await store.delete(id)
+            if current?.id == id {
+                current = nil; photoKeys.removeAll(); eventBuffer.removeAll()
+                distanceAnchor = nil; segmentID = UUID()
+            }
+            if selectedArchive?.id == id { selectedArchive = nil }
+            storageStatus = "Trilha excluída. Fotos originais e anexos no iPhone foram preservados."
+            return true
+        } catch { storageStatus = "Não foi possível excluir: \(error.localizedDescription)"; return false }
+    }
+
+    @discardableResult func importTrail(data: Data, fileName: String) async -> Bool {
+        guard isReady, !isChangingJournal else { return false }
+        isChangingJournal = true
+        defer { isChangingJournal = false; replayPendingPhotos() }
+        flushEventBuffer(); saveTimer?.cancel(); saveTimer = nil
+        if let current { guard await enqueueSave(current, currentID: current.id).value else { return false } }
+        else { _ = await lastSaveTask?.value }
+        do {
+            let session = try await Task.detached(priority: .userInitiated) {
+                try TrailImporter.read(data: data, fileName: fileName)
+            }.value
+            history = try await store.save(session, currentID: current?.id)
+            selectedArchive = session
+            storageStatus = "Percurso importado como uma nova trilha. Horários e precisão do arquivo não foram medidos pelo Wildlife."
+            return true
+        } catch { storageStatus = "Falha na importação: \(error.localizedDescription)"; return false }
+    }
+
+    func sessionsSnapshot() async -> [FieldSession] {
+        flushEventBuffer(); persistCurrent(); _ = await lastSaveTask?.value
+        let currentCopy = current
+        var sessions = currentCopy.map { [$0] } ?? []
+        var failures = 0
+        for item in history where item.id != currentCopy?.id {
+            do { sessions.append(try await store.read(item.id)) } catch { failures += 1 }
+        }
+        if failures > 0 { storageStatus = "Não foi possível ler \(failures) trilha(s); o relatório inclui apenas os diários legíveis." }
+        return sessions
+    }
+
+    func exportSelectedTrail(format: TrailArchiveFormat) async -> URL? {
+        flushEventBuffer(); persistCurrent(); _ = await lastSaveTask?.value
+        guard let session = displayedSession else { return nil }
+        do { return try await store.exportTrail(session, format: format) }
+        catch { storageStatus = "Falha na exportação: \(error.localizedDescription)"; return nil }
+    }
+
     func selectSession(_ id: UUID) async {
         if id == current?.id { selectedArchive = nil; return }
         _ = await lastSaveTask?.value
@@ -449,7 +574,7 @@ private actor FieldJournalStore {
             lastLocation = coordinate
             hasReducedAccuracy = location.accuracyAuthorization == .reducedAccuracy
             locationStatus = (isRecording ? "Gravando trilha" : "Posição atualizada") + " · GPS ±\(Int(coordinate.horizontalAccuracy.rounded())) m"
-            guard isRecording else { continue }
+            guard isRecording, !isChangingJournal else { continue }
             ensureCurrent(); rotateIfNeeded()
             if let previous = current?.points.last, previous.segmentID == segmentID {
                 let seconds = coordinate.sampledAt.timeIntervalSince(previous.coordinate.sampledAt)

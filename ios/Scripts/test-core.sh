@@ -25,3 +25,19 @@ swiftc SELVA/FieldMediaCore.swift Tests/FieldMedia/main.swift -o "$wildlife_test
 
 swiftc SELVA/ImageMetrics.swift Tests/ImageMetrics/main.swift -o "$wildlife_test_dir/image-metrics"
 "$wildlife_test_dir/image-metrics"
+
+
+swiftc SELVA/FieldMediaCore.swift SELVA/FieldCore.swift SELVA/TrailManagementCore.swift SELVA/TrailImport.swift Tests/TrailManagement/main.swift -o "$wildlife_test_dir/trail-management"
+"$wildlife_test_dir/trail-management"
+
+swiftc SELVA/AstronomyCore.swift Tests/Astronomy/main.swift -o "$wildlife_test_dir/astronomy"
+"$wildlife_test_dir/astronomy"
+
+swiftc SELVA/OpticsCore.swift Tests/Optics/main.swift -o "$wildlife_test_dir/optics"
+"$wildlife_test_dir/optics"
+
+swiftc SELVA/BioacousticsCore.swift Tests/Bioacoustics/main.swift -o "$wildlife_test_dir/bioacoustics"
+"$wildlife_test_dir/bioacoustics"
+
+swiftc SELVA/FieldMediaCore.swift SELVA/FieldCore.swift SELVA/BiodiversityCore.swift SELVA/FieldInsightsCore.swift Tests/Insights/main.swift -o "$wildlife_test_dir/insights"
+"$wildlife_test_dir/insights"

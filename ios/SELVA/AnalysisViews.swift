@@ -12,6 +12,7 @@ struct AnalysisView: View {
     @State private var photoImportTask: Task<Void, Never>?
     @State private var importGeneration = UUID()
     @State private var rgbHistogram = false
+    @State private var saveMeasurement = false
     @State private var lookupSelection: LookupSelection?
 
     var body: some View {
@@ -36,6 +37,9 @@ struct AnalysisView: View {
                     sourcePanel(result)
                     exposurePanel(result)
                     detailPanel(result)
+                    Button { saveMeasurement = true } label: { Label("Salvar medição no laboratório de lentes", systemImage: "camera.aperture") }
+                        .buttonStyle(.bordered)
+                    NavigationLink { EquipmentLabView() } label: { Label("Abrir laboratório de lentes", systemImage: "chart.xyaxis.line") }
                     subjectPanel(result)
                     visualPanel(result)
                     if !result.notices.isEmpty {
@@ -91,6 +95,9 @@ struct AnalysisView: View {
         .fullScreenCover(isPresented: $showZoom) {
             if let image = store.preview { AnalysisZoomView(image: image) }
         }
+        .sheet(isPresented: $saveMeasurement) {
+            if let result = store.result { NavigationStack { SaveLensObservationView(result: result) } }
+        }
         .sheet(item: $lookupSelection) { selection in
             VisualLookupView(image: selection.image, sourceName: selection.sourceName)
         }
@@ -122,6 +129,9 @@ struct AnalysisView: View {
             if !result.exposureMetadata.isEmpty {
                 Text(result.exposureMetadata.joined(separator: " · ")).font(.caption.monospaced())
             }
+            if let camera = result.metadata.camera { Text(camera).font(.caption).foregroundStyle(.secondary) }
+            if let lens = result.metadata.lens { Text(lens).font(.caption).foregroundStyle(.secondary) }
+            if let focal = result.metadata.focalMM { Text(String(format: "%.1f mm", focal)).font(.caption.monospacedDigit()) }
             if result.isPreview {
                 Label("Prévia JPEG da câmera", systemImage: "photo.badge.checkmark").font(.caption).foregroundStyle(.orange)
             }
@@ -153,6 +163,7 @@ struct AnalysisView: View {
             HStack {
                 analysisMetric("Imagem inteira", String(format: "%.1f", result.metrics.laplacianVariance))
                 analysisMetric("Centro (50%)", String(format: "%.1f", result.metrics.centerLaplacianVariance))
+                analysisMetric("Periferia", String(format: "%.1f", result.metrics.peripheryLaplacianVariance))
             }
             Text("Índice: variância do Laplaciano da luminância. Valores maiores indicam mais bordas, textura ou ruído. Compare fotos do mesmo assunto e enquadramento; o índice não confirma foco nos olhos ou identifica sozinho uma foto tremida.")
                 .font(.caption).foregroundStyle(.secondary)

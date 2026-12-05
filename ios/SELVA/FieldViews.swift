@@ -39,6 +39,7 @@ struct FieldJournalView: View {
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var eventFilter = "Ocorrências"
+    @State private var mapStyleChoice = "Mapa"
     private let accent = Color(red: 0.85, green: 0.06, blue: 0.08)
 
     private var session: FieldSession? { journal.displayedSession }
@@ -88,6 +89,7 @@ struct FieldJournalView: View {
                     }
                     trailControls
                     mapPanel
+                    if let session { NavigationLink("Traçado offline e ferramentas de trilha", destination: TrailToolsView()).font(.subheadline) }
                     eventList
                     exports
                 }.padding(18)
@@ -169,6 +171,10 @@ struct FieldJournalView: View {
 
     private var mapPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Picker("Mapa", selection: $mapStyleChoice) {
+                Text("Mapa").tag("Mapa")
+                Text("Satélite").tag("Satélite")
+            }.pickerStyle(.segmented)
             Map(position: $position) {
                 ForEach(segments) { segment in
                     if segment.coordinates.count > 1 {
@@ -200,7 +206,7 @@ struct FieldJournalView: View {
                     Marker("Posição do iPhone", systemImage: "location.fill", coordinate: location.mapCoordinate).tint(.blue)
                 }
             }
-            .mapStyle(.standard(elevation: .flat))
+            .mapStyle(mapStyleChoice == "Satélite" ? .imagery(elevation: .realistic) : .standard(elevation: .realistic))
             .mapControls { MapCompass(); MapScaleView() }
             .frame(height: 310)
             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -276,6 +282,7 @@ struct FieldJournalView: View {
     private var exports: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Diário e percurso").font(.headline)
+            NavigationLink("Gerenciar trilhas e importar arquivos", destination: TrailToolsView())
             HStack {
                 Button("Exportar GPX") { export(gpx: true) }
                 Spacer()
@@ -291,21 +298,7 @@ struct FieldJournalView: View {
 
     private var historySheet: some View {
         NavigationStack {
-            List {
-                Button("Mostrar saída atual") { journal.showCurrent(); showHistory = false }
-                ForEach(journal.history) { item in
-                    Button {
-                        Task { await journal.selectSession(item.id); showHistory = false }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(item.name).font(.headline)
-                            Text(item.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                            Text(String(format: "%.2f km · %d fotos · %d ocorrências", item.distanceMeters / 1_000, item.photos, item.occurrences))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }.padding(.vertical, 4)
-                    }.buttonStyle(.plain)
-                }
-            }.navigationTitle("Saídas de campo")
+            TrailHistoryView(onSelect: { showHistory = false })
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { showHistory = false } } }
         }.tint(accent)
     }

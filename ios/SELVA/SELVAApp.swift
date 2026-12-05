@@ -10,40 +10,41 @@ struct WildlifeRootView: View {
     @State private var selectedTab = 0
     @State private var cameraAddress = "192.168.1.2:8080"
     @State private var cameraProfile = "Aves em voo"
+    @State private var showCamera = false
+    @State private var showAnalysis = false
+    @ObservedObject private var journal = FieldJournal.shared
     private let accent = Color(red: 0.8, green: 0, blue: 0)
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack { Dashboard(onOpenCamera: { selectedTab = 1 }) }
+            NavigationStack { Dashboard(onOpenCamera: { showCamera = true }) }
                 .tabItem { Label("Sessão", systemImage: "waveform") }.tag(0)
-            NavigationStack {
-                CameraControlsView(address: cameraAddress, profile: cameraProfile)
-                    .navigationTitle("Câmera")
-            }.tabItem { Label("Câmera", systemImage: "camera") }.tag(1)
             NavigationStack {
                 CameraGalleryView(address: cameraAddress, onAnalyze: { image, name, isPreview in
                     ImageAnalysisStore.shared.analyze(image: image, sourceName: name, isPreview: isPreview)
-                    selectedTab = 4
+                    selectedTab = 3; showAnalysis = true
                 }, onAnalyzeOriginal: { url, name in
                     ImageAnalysisStore.shared.analyze(fileURL: url, sourceName: name)
-                    selectedTab = 4
+                    selectedTab = 3; showAnalysis = true
                 }).navigationTitle("Fotografias")
-            }.tabItem { Label("Fotos", systemImage: "photo.on.rectangle") }.tag(2)
+            }.tabItem { Label("Fotos", systemImage: "photo.on.rectangle") }.tag(1)
             NavigationStack { FieldJournalView().navigationTitle("Campo") }
-                .tabItem { Label("Campo", systemImage: "map") }.tag(3)
+                .tabItem { Label("Campo", systemImage: "map") }.tag(2)
             NavigationStack {
-                AnalysisView().navigationTitle("Análise")
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            NavigationLink { SpeciesNotebookView() } label: {
-                                Label("Espécies", systemImage: "leaf")
-                            }
-                        }
-                    }
-            }.tabItem { Label("Análise", systemImage: "chart.bar.xaxis") }.tag(4)
+                WildlifeToolsView(address: cameraAddress, profile: cameraProfile)
+                    .navigationDestination(isPresented: $showAnalysis) { AnalysisView().navigationTitle("Análise de imagem") }
+            }.tabItem { Label("Ferramentas", systemImage: "square.grid.2x2") }.tag(3)
         }.tint(accent)
             .onReceive(CameraSession.shared.$address.removeDuplicates()) { cameraAddress = $0 }
             .onReceive(CameraSession.shared.$profile.removeDuplicates()) { cameraProfile = $0 }
+            .onChange(of: journal.isReady) { _, ready in if ready { Task { await TrailSafetyMonitor.shared.reload() } } }
+            .task { if journal.isReady { await TrailSafetyMonitor.shared.reload() } }
+            .sheet(isPresented: $showCamera) {
+                NavigationStack {
+                    CameraControlsView(address: cameraAddress, profile: cameraProfile).navigationTitle("Câmera")
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Concluir") { showCamera = false } } }
+                }
+            }
     }
 }
 
@@ -86,7 +87,7 @@ struct Dashboard: View {
                         Text("Perfil fotográfico").font(.headline)
                         Picker("Perfil", selection:$model.profile) { ForEach(model.profiles.keys.sorted(),id:\.self) { Text($0).tag($0) } }
                         Text(model.profiles[model.profile] ?? "").font(.subheadline).foregroundStyle(.secondary)
-                        Text("Para enviar este perfil à câmera, pause a sessão e abra a aba Câmera.")
+                        Text("Para enviar este perfil à câmera, pause a sessão e abra os controles da câmera.")
                             .font(.caption).foregroundStyle(.secondary)
                         if let onOpenCamera {
                             Button(action: onOpenCamera) {
