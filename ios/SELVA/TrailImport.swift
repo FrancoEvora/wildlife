@@ -53,7 +53,7 @@ private final class TrailXMLReader: NSObject, XMLParserDelegate {
     private var pointName = "", note = "", eventDate: Date?, kmlCoordinates: [FieldCoordinate] = [], kmlIsPoint = false
     private var documentTitle = "", seenRoot = false
     init(kind: String, now: Date) { self.kind = kind; self.now = now }
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributes: [String: String]) {
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes: [String: String]) {
         let name = elementName.lowercased(); stack.append(name); text = ""
         if !seenRoot { seenRoot = true; rootMatches = name == kind }
         if stack.count > 32 { fail(parser, "O XML excede a profundidade permitida."); return }

@@ -36,4 +36,7 @@ check(report.hours[12] == 1 && report.hours.reduce(0, +) == 1, "Hour histogram u
 check(FieldReport.build(sessions: [session], identifications: [sighting], year: 2025, calendar: calendar).trips == 0, "Other years are excluded")
 let advice = PhotographyAdvisor.advice(subject: .night, focalMM: 400, crop: 1.6, tripod: false, iso: 6400, whitePercent: 3, blackPercent: 10)
 check(advice.profile == "Noturna" && advice.paragraphs.contains(where: { $0.contains("apoio") }), "Night recommendation exposes its support requirement")
+var imported = session; imported.id = UUID(); imported.importedSource = "GPX"
+let excludingImports = FieldReport.build(sessions: [session, imported], identifications: [], year: 2026, calendar: calendar)
+check(excludingImports.trips == 1 && excludingImports.importedRoutes == 1 && excludingImports.photos == 1, "Imported copies must not inflate observed activity")
 print("Field insights: legacy migration, privacy, CSV escaping, report dates, GPS gaps and contextual advice passed")

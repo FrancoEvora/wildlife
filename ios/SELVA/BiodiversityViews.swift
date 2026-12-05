@@ -8,6 +8,8 @@ struct SpeciesNotebookView: View {
     @State private var create = false
     @State private var includeCoordinates = false
     @State private var exportURL: URL?
+    @State private var exportGeneration = UUID()
+    @State private var exporting = false
 
     private var records: [SpeciesIdentification] {
         model.identifications.filter { item in
@@ -59,16 +61,28 @@ struct SpeciesNotebookView: View {
                 Toggle("Incluir locais liberados para exportação", isOn: $includeCoordinates)
                 Text("Por padrão, as coordenadas não saem do caderno. Registros com local protegido permanecem sem coordenadas na exportação.").font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button("Preparar CSV") { Task { exportURL = await model.export(format: "csv", includeCoordinates: includeCoordinates) } }
+                    Button("Preparar CSV") { prepareExport(format: "csv") }
                     Spacer()
-                    Button("Preparar JSON") { Task { exportURL = await model.export(includeCoordinates: includeCoordinates) } }
-                }.disabled(model.identifications.isEmpty || model.saving)
+                    Button("Preparar JSON") { prepareExport(format: "json") }
+                }.disabled(model.identifications.isEmpty || model.saving || exporting)
                 if let exportURL { ShareLink("Compartilhar arquivo", item: exportURL) }
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Caderno de espécies")
             .searchable(text: $query, prompt: "Nome, habitat, comportamento ou nota")
             .sheet(isPresented: $create) { NavigationStack { SpeciesEntryForm() } }
+            .onChange(of: includeCoordinates) { _, _ in invalidateExport() }
+            .onReceive(model.$identifications) { _ in invalidateExport() }
+    }
+    private func invalidateExport() { exportGeneration = UUID(); exportURL = nil; exporting = false }
+    private func prepareExport(format: String) {
+        let token = UUID(); exportGeneration = token; exportURL = nil; exporting = true
+        let coordinates = includeCoordinates
+        Task {
+            let url = await model.export(format: format, includeCoordinates: coordinates)
+            guard token == exportGeneration else { return }
+            exportURL = url; exporting = false
+        }
     }
 }
 
@@ -141,7 +155,7 @@ private struct SpeciesPhotoChoice: Identifiable {
 
 private struct SpeciesEntryForm: View {
     let existing: SpeciesIdentification?
-    private let recordID: UUID
+    @State private var recordID: UUID
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var model = TaxonomyLookup.shared
     @ObservedObject private var journal = FieldJournal.shared
@@ -167,7 +181,7 @@ private struct SpeciesEntryForm: View {
     @State private var saving = false
 
     init(existing: SpeciesIdentification? = nil) {
-        self.existing = existing; recordID = existing?.id ?? UUID()
+        self.existing = existing; _recordID = State(initialValue: existing?.id ?? UUID())
         _scientific = State(initialValue: existing?.scientificName ?? "")
         _common = State(initialValue: existing?.commonName ?? "")
         _confirmed = State(initialValue: existing?.confirmedByUser ?? false)
@@ -187,6 +201,22 @@ private struct SpeciesEntryForm: View {
 
     var body: some View {
         Form {
+            identificationSection
+            occurrenceSection
+            cameraPhotoSection
+            attachmentSections
+            saveSection
+        }.navigationTitle(existing == nil ? "Nova observação" : "Editar observação")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { media.cancelDraft(); dismiss() }.disabled(saving) } }
+            .interactiveDismissDisabled(saving || media.isRecording)
+            .task(id: journal.isReady) { await reloadPhotoChoices() }
+            .onReceive(journal.$lastLocation) { p in
+                if awaitingLocation, let p, p.isFresh(at: Date()) { coordinate = p; awaitingLocation = false }
+            }
+            .onDisappear { if !saving { media.cancelDraft() } }
+    }
+
+    private var identificationSection: some View {
             Section("Identificação") {
                 TextField("Nome popular", text: $common)
                 TextField("Nome científico", text: $scientific).textInputAutocapitalization(.never)
@@ -204,6 +234,10 @@ private struct SpeciesEntryForm: View {
                     Text(model.message).font(.caption)
                 }
             }
+
+    }
+
+    private var occurrenceSection: some View {
             Section("Ocorrência") {
                 DatePicker("Data e hora", selection: $observed)
                 TextField("Habitat · mata, margem, campo…", text: $habitat)
@@ -213,9 +247,13 @@ private struct SpeciesEntryForm: View {
                 if let p = coordinate {
                     Text(String(format: "%.6f, %.6f · ±%.0f m", p.latitude, p.longitude, p.horizontalAccuracy)).font(.caption.monospaced())
                     Button("Remover localização", role: .destructive) { coordinate = nil; awaitingLocation = false }
-                } else { Text(awaitingLocation ? journal.status : "Sem coordenadas associadas.").font(.caption).foregroundStyle(.secondary) }
+                } else { Text(awaitingLocation ? journal.locationStatus : "Sem coordenadas associadas.").font(.caption).foregroundStyle(.secondary) }
                 Toggle("Proteger local nas exportações", isOn: $hideLocation)
             }
+
+    }
+
+    private var cameraPhotoSection: some View {
             Section("Foto da câmera") {
                 TextField("Caminho da foto ou referência", text: $photo).textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !choices.isEmpty {
@@ -230,6 +268,10 @@ private struct SpeciesEntryForm: View {
                 }
                 Text("O local de uma foto da câmera corresponde ao recebimento do evento no iPhone. O Wildlife não altera o EXIF original.").font(.caption).foregroundStyle(.secondary)
             }
+
+    }
+
+    @ViewBuilder private var attachmentSections: some View {
             if !kept.isEmpty {
                 FieldAttachmentsView(attachments: kept)
                 Section("Gerenciar anexos existentes") {
@@ -239,24 +281,29 @@ private struct SpeciesEntryForm: View {
                 }
             }
             if kept.count < 8 { FieldAttachmentPickerSection(model: media) }
+
+    }
+
+    private var saveSection: some View {
             Section {
                 Button(saving ? "Salvando…" : "Salvar observação") { Task { await save() } }
                     .disabled(saving || model.saving || !model.ready || media.isRecording || media.isBusy ||
                         kept.count + media.attachments.count > 8 || (scientific.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && common.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
             }
-        }.navigationTitle(existing == nil ? "Nova observação" : "Editar observação")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { media.cancelDraft(); dismiss() }.disabled(saving) } }
-            .interactiveDismissDisabled(saving || media.isRecording)
-            .task {
-                let sessions = await journal.sessionsSnapshot()
-                choices = sessions.flatMap { trip in trip.events.filter { $0.kind == .photo && $0.photoPath != nil }.map { SpeciesPhotoChoice(event: $0, trailName: trip.name) } }
-                    .sorted { $0.event.timestamp > $1.event.timestamp }.prefix(100).map { $0 }
+    }
+
+    private func reloadPhotoChoices() async {
+        let sessions = await journal.sessionsSnapshot()
+        var values: [SpeciesPhotoChoice] = []
+        for trip in sessions {
+            for event in trip.events where event.kind == .photo && event.photoPath != nil {
+                values.append(SpeciesPhotoChoice(event: event, trailName: trip.name))
             }
-            .onReceive(journal.$lastLocation) { p in
-                if awaitingLocation, let p, p.isFresh(at: Date()) { coordinate = p; awaitingLocation = false }
-            }
-            .onDisappear { if !saving { media.cancelDraft() } }
+        }
+        guard !Task.isCancelled else { return }
+        values.sort { $0.event.timestamp > $1.event.timestamp }
+        choices = Array(values.prefix(100))
     }
 
     private func save() async {

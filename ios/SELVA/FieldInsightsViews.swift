@@ -11,16 +11,18 @@ struct FieldStatisticsView: View {
     @State private var exportURL: URL?
     @State private var status = ""
     private var years: [Int] {
-        Array(Set(sessions.map { Calendar.current.component(.year, from: $0.startedAt) } + species.identifications.map { Calendar.current.component(.year, from: $0.observationDate) } + [Calendar.current.component(.year, from: Date())])).sorted(by: >)
+        Array(Set(sessions.map { Calendar.current.component(.year, from: $0.startedAt) } + species.identifications.map { Calendar.current.component(.year, from: $0.observationDate) } + equipment.observations.map { Calendar.current.component(.year, from: $0.measuredAt) } + [Calendar.current.component(.year, from: Date())])).sorted(by: >)
     }
     private var report: FieldReport { FieldReport.build(sessions: sessions, identifications: species.identifications, year: year) }
     private var measured: [LensObservation] { equipment.observations.filter { Calendar.current.component(.year, from: $0.measuredAt) == year } }
     var body: some View {
+        let report = self.report
         List {
             Section {
                 Picker("Ano", selection: $year) { ForEach(years, id: \.self) { Text(String($0)).tag($0) } }
                 if loading { ProgressView("Lendo diários…") }
                 LabeledContent("Saídas", value: String(report.trips))
+                LabeledContent("Percursos importados, fora dos totais", value: String(report.importedRoutes))
                 LabeledContent("Distância", value: String(format: "%.2f km", report.distanceMeters / 1000))
                 LabeledContent("Tempo com GPS contínuo", value: String(format: "%.1f h", report.gpsSeconds / 3600))
                 LabeledContent("Fotos registradas", value: String(report.photos))
@@ -50,15 +52,16 @@ struct FieldStatisticsView: View {
                 Button("Preparar tabela mensal CSV") { export(kind: "csv") }
                 if let exportURL { ShareLink("Compartilhar relatório", item: exportURL) }
                 if !status.isEmpty { Text(status).font(.caption) }
-                Text("Saídas agrupadas pelo ano e mês de início, incluindo seus registros. O caderno usa a data da observação. Nenhuma coordenada é incluída nesses relatórios.").font(.caption).foregroundStyle(.secondary)
+                Text("Saídas do Wildlife agrupadas pelo ano e mês de início, incluindo seus registros. Percursos importados ficam fora dos totais. O caderno usa a data da observação. Nenhuma coordenada é incluída nesses relatórios.").font(.caption).foregroundStyle(.secondary)
                 Text(journal.storageStatus).font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Estatísticas de campo")
             .task { await reload() }.refreshable { await reload() }
+            .onChange(of: year) { _, _ in exportURL = nil }
     }
     private func reload() async {
         guard !loading else { return }; loading = true
-        sessions = await journal.sessionsSnapshot(); loading = false
+        sessions = await journal.sessionsSnapshot(); loading = false; exportURL = nil
     }
     private func export(kind: String) {
         let contents = kind == "csv" ? report.csv : report.text

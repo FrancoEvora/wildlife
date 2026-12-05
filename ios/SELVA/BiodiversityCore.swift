@@ -36,7 +36,9 @@ enum WildlifeCSV {
     // Neutralize spreadsheet formulas in free-form text as well as escaping CSV.
     static func cell(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safe = ["=", "+", "-", "@"].contains(where: { trimmed.hasPrefix($0) }) ? "'" + text : text
+        let numeric = Double(trimmed).map { $0.isFinite } ?? false
+        let formula = !numeric && ["=", "+", "-", "@"].contains(where: { trimmed.hasPrefix($0) })
+        let safe = formula ? "'" + text : text
         return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
     static func row(_ values: [String]) -> String { values.map(cell).joined(separator: ",") }

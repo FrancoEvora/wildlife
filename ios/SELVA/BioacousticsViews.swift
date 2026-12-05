@@ -57,6 +57,8 @@ struct SoundArchiveView: View {
             .searchable(text: $query, prompt: "Trilha, espécie ou anotação")
             .task { await reload() }
             .refreshable { await reload() }
+            .onChange(of: species.ready) { _, ready in if ready { Task { await reload() } } }
+            .onChange(of: journal.isReady) { _, ready in if ready { Task { await reload() } } }
             .onDisappear { playback.stop() }
     }
     private func reload() async {
@@ -148,8 +150,10 @@ struct AudioSpectrumView: View {
     @State private var result: AudioSpectrogram?
     @State private var status = ""
     @State private var working = false
+    @State private var generation = UUID()
     @State private var worker: Task<AudioSpectrogram, Error>?
     @ObservedObject private var camera = CameraSession.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -175,20 +179,26 @@ struct AudioSpectrumView: View {
                 Section { ShareLink("Compartilhar áudio original", item: url) }
             }
         }.navigationTitle("Espectrograma")
-            .onDisappear { worker?.cancel(); worker = nil; working = false }
+            .onDisappear { generation = UUID(); worker?.cancel(); worker = nil; working = false }
             .onChange(of: camera.active) { _, active in if active { worker?.cancel() } }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { generation = UUID(); worker?.cancel(); worker = nil; working = false }
+            }
     }
     private func run() {
         guard !working, !camera.active else { return }
         working = true; status = ""
+        let token = UUID(); generation = token
         let job = Task.detached(priority: .utility) { try AudioSpectrumWorker.analyze(url) }
         worker = job
         Task {
             do {
                 let value = try await job.value
+                guard token == generation else { return }
                 guard !job.isCancelled else { working = false; return }
                 result = value; status = "Análise concluída no iPhone."
             } catch { if !job.isCancelled { status = error.localizedDescription } }
+            guard token == generation else { return }
             working = false; worker = nil
         }
     }

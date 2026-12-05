@@ -9,21 +9,48 @@ import UserNotifications
     @Published private(set) var enabled = UserDefaults.standard.bool(forKey: "wildlife.trailRiskAlerts")
     @Published private(set) var nearby: [TrailRiskDistance] = []
     @Published private(set) var status = "Avisos de proximidade desligados"
+    @Published private(set) var positionStatus = "Sem posição GPS recente"
     private var archives: [FieldSession] = []
     private var subscriptions = Set<AnyCancellable>()
     private var announced: [UUID: Date] = [:]
+    private var freshnessTask: Task<Void, Never>?
     private init() {
         let journal = FieldJournal.shared
         journal.$lastLocation.sink { [weak self] coordinate in self?.update(coordinate) }.store(in: &subscriptions)
-        if enabled { status = "Avisos locais ativados; GPS precisa estar ligado"; Task { await reload() } }
+        journal.$isRecording.sink { [weak self] recording in
+            if !recording { self?.nearby = [] }
+        }.store(in: &subscriptions)
+        if enabled {
+            status = "Avisos locais ativados; GPS precisa estar ligado"
+            startFreshnessCheck()
+            Task { await reload() }
+        }
     }
     func setEnabled(_ value: Bool) async {
         enabled = value; UserDefaults.standard.set(value, forKey: "wildlife.trailRiskAlerts")
         if value {
+            startFreshnessCheck()
             let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) == true
             status = allowed ? "Avisos locais ativados; GPS precisa estar ligado" : "Avisos visuais no app; notificações não autorizadas"
             await reload()
-        } else { nearby = []; status = "Avisos de proximidade desligados" }
+        } else {
+            freshnessTask?.cancel(); freshnessTask = nil
+            nearby = []; status = "Avisos de proximidade desligados"
+        }
+    }
+    private func startFreshnessCheck() {
+        guard freshnessTask == nil else { return }
+        freshnessTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled else { return }
+                guard let self, self.enabled else { return }
+                let fix = FieldJournal.shared.lastLocation
+                let valid = fix?.isFresh(at: Date()) == true && (fix?.horizontalAccuracy ?? .infinity) <= 50
+                self.positionStatus = valid ? "Posição GPS recente" : "Sem GPS recente ou preciso; avisos suspensos"
+                if !valid { self.nearby = [] }
+            }
+        }
     }
     func reload() async {
         guard enabled else { return }
@@ -34,6 +61,8 @@ import UserNotifications
         guard enabled else { return }
         let journal = FieldJournal.shared
         let current = journal.current.map { [$0] } ?? []
+        let valid = coordinate?.isFresh(at: Date()) == true && (coordinate?.horizontalAccuracy ?? .infinity) <= 50
+        positionStatus = valid ? "Posição GPS recente" : "Sem GPS recente ou preciso; avisos suspensos"
         let result = TrailManagement.nearbyRisks(in: current + archives.filter { $0.id != journal.current?.id }, position: coordinate, at: Date())
         nearby = Array(result.prefix(5))
         let now = Date()
@@ -156,6 +185,7 @@ struct TrailToolsView: View {
             Section("Proximidade de registros") {
                 Toggle("Avisar sobre riscos cadastrados", isOn: Binding(get: { safety.enabled }, set: { value in Task { await safety.setEnabled(value) } }))
                 Text(safety.status).font(.caption).foregroundStyle(.secondary)
+                if safety.enabled { Text(safety.positionStatus).font(.caption).foregroundStyle(.secondary) }
                 ForEach(safety.nearby) { item in
                     Label("\(item.event.kind.title) · aproximadamente \(Int(item.distance)) m", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)

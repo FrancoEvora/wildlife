@@ -1,4 +1,4 @@
-# Wildlife 2.2 para iPhone
+# Wildlife 3.0 para iPhone
 
 Aplicativo SwiftUI para iOS 26 ou superior. Conecta-se à Canon pela CCAPI na rede local; não precisa de um servidor do Wildlife. O identificador continua **`br.com.selva.pro`**, o projeto e o esquema Xcode continuam **`SELVA`**, e o nome exibido é **Wildlife**.
 
@@ -27,13 +27,13 @@ A amostra mecânica de 164 ms foi disponibilizada por **chrisvink** sob **CC0**.
 
 O contador `recordable.recordableshots` é uma estimativa de capacidade; suas quedas são usadas como indício de captura. Não mede o instante físico da exposição. O núcleo limita a fila sonora a 150 ms e descarta sons atrasados. RAW e JPEG do mesmo nome contam como uma fotografia no monitor.
 
-O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 2.2 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
+O usuário validou a versão 1.0 com som praticamente simultâneo e tela bloqueada. A versão 3.0 preserva esse mecanismo, mas as novas funções ainda requerem verificação no aparelho. O iOS pode interromper a tarefa contínua; a interface mostra o estado e encerra a sessão quando recebe a expiração.
 
 ## Câmera: aplicar ajustes reais
 
 Com a sessão pausada:
 
-1. Toque em **Consultar câmera**.
+1. Abra **Ferramentas → Controles da câmera** e toque em **Consultar câmera**.
 2. O app lê os endpoints e valores `ability` disponibilizados pela câmera.
 3. Selecione os valores ou prepare um perfil.
 4. Revise a lista de mudanças, toque em **Aplicar na câmera** e confirme os valores apresentados.
@@ -178,3 +178,10 @@ Os testes puros cobrem a cadência existente, deduplicação RAW/JPEG, capacidad
 - [BirdNET: identificação no navegador](https://birdnet.cornell.edu/demo/)
 
 Wildlife usa identidade própria e não possui afiliação oficial com a Canon.
+
+
+## Recursos da versão 3.0
+
+As abas principais são **Sessão**, **Fotos**, **Campo** e **Ferramentas**. Todos os recursos novos estão documentados em [RELEASE-3.0.md](RELEASE-3.0.md). A atualização mantém os arquivos da versão 2.2 e acrescenta apenas campos opcionais aos modelos antigos.
+
+A compilação executa 12 grupos de verificações Swift: captura, câmera/perfis, prévias, diário, orientação, anexos, pixels, gestão/importação de trilhas, astronomia/fotometria, óptica/EXIF, bioacústica e privacidade/relatórios. O build completo usa Xcode 26.3 no runner macOS do GitHub Actions. Verificações com a câmera Canon, GPS real, permissões, clima e fotômetro dependem do aparelho e ambiente do usuário.

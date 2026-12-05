@@ -11,6 +11,7 @@ struct FieldMonthSummary: Identifiable, Sendable {
 struct FieldReport: Sendable {
     let year: Int
     let trips: Int
+    let importedRoutes: Int
     let photos: Int
     let occurrences: Int
     let distanceMeters: Double
@@ -22,7 +23,8 @@ struct FieldReport: Sendable {
     let hours: [Int]
 
     static func build(sessions: [FieldSession], identifications: [SpeciesIdentification], year: Int, calendar: Calendar = .current) -> FieldReport {
-        let selected = sessions.filter { calendar.component(.year, from: $0.startedAt) == year }
+        let dated = sessions.filter { calendar.component(.year, from: $0.startedAt) == year }
+        let selected = dated.filter { $0.importedSource == nil }
         var months = (1...12).map { FieldMonthSummary(id: $0) }
         var photos = 0, occurrences = 0, distance = 0.0, gps = 0.0
         var hours = [Int](repeating: 0, count: 24)
@@ -47,7 +49,7 @@ struct FieldReport: Sendable {
         }
         let species = identifications.filter { calendar.component(.year, from: $0.observationDate) == year }
         let confirmed = species.filter(\.confirmedByUser).count
-        return FieldReport(year: year, trips: selected.count, photos: photos, occurrences: occurrences,
+        return FieldReport(year: year, trips: selected.count, importedRoutes: dated.count - selected.count, photos: photos, occurrences: occurrences,
             distanceMeters: distance, gpsSeconds: gps,
             namedSpecies: Set(species.map(\.groupingKey).filter { !$0.isEmpty }).count,
             confirmedObservations: confirmed, hypotheses: species.count - confirmed, months: months, hours: hours)
@@ -64,6 +66,7 @@ struct FieldReport: Sendable {
         """
         WILDLIFE — RELATÓRIO DE CAMPO \(year)
         Saídas: \(trips)
+        Percursos importados (fora dos totais): \(importedRoutes)
         Distância registrada: \(WildlifeCSV.number(distanceMeters / 1000, digits: 2)) km
         Tempo entre amostras GPS contínuas: \(WildlifeCSV.number(gpsSeconds / 3600, digits: 2)) h
         Fotografias registradas: \(photos)
@@ -72,7 +75,7 @@ struct FieldReport: Sendable {
         Observações confirmadas pelo usuário: \(confirmedObservations)
         Hipóteses no caderno: \(hypotheses)
 
-        Saídas agrupadas pela data de início. Fotos e ocorrências pertencem a essas saídas.
+        Saídas gravadas pelo Wildlife agrupadas pela data de início. Percursos importados ficam fora dos totais. Fotos e ocorrências pertencem a essas saídas.
         Horários das fotos da câmera são de recebimento no iPhone, não da exposição física.
         Distância e tempo dependem dos pontos GPS registrados; intervalos maiores que 120 s não contam como tempo contínuo.
         O caderno usa a data da observação e agrupa nomes pela grafia registrada.

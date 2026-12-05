@@ -200,49 +200,111 @@ struct LensHistoryView: View {
     }
     var body: some View {
         List {
-            Section {
-                Toggle("Incluir prévias JPEG", isOn: $previews)
-                Text("\(items.count) medições salvas").font(.headline)
-                Text("Histórico das fotos escolhidas em Análise → Salvar medição. Compare apenas cena, enquadramento, escala, iluminação e processamento semelhantes. Centro e periferia podem conter assuntos com detalhes diferentes.").font(.caption).foregroundStyle(.secondary)
-            }
-            if !items.isEmpty {
-                Section("Detalhe observado por configuração") {
-                    Picker("Comparar por", selection: $groupBy) { ForEach(LensGroupDimension.allCases) { dimension in Text(dimension.title).tag(dimension) } }
-                    let groups = LensStatistics.groups(items, by: groupBy)
-                    if groups.isEmpty { Text("Não há valores informados para esta configuração.").foregroundStyle(.secondary) }
-                    else {
-                        Chart {
-                            ForEach(groups) { row in
-                                LineMark(x: .value("Configuração", row.label), y: .value("Centro", row.center)).foregroundStyle(by: .value("Região", "Centro"))
-                                PointMark(x: .value("Configuração", row.label), y: .value("Centro", row.center)).foregroundStyle(by: .value("Região", "Centro"))
-                                LineMark(x: .value("Configuração", row.label), y: .value("Periferia", row.periphery)).foregroundStyle(by: .value("Região", "Periferia"))
-                            }
-                        }.frame(height: 200).chartXAxisLabel(groupBy.title).chartYAxisLabel("Mediana do índice de detalhe")
-                        ForEach(groups) { row in
-                            Text(String(format: "%@ · %d medições · centro %.1f · periferia %.1f", row.label, row.count, row.center, row.periphery)).font(.caption.monospacedDigit())
-                        }
-                    }
-                    Text("A curva descreve esta amostra e não determina a melhor configuração da lente. Selecionar várias lentes, focais ou assuntos mistura condições de captura.").font(.caption).foregroundStyle(.secondary)
+            summarySection
+            if !items.isEmpty { comparisonSection }
+            observationsSection
+        }
+        .navigationTitle("Desempenho observado")
+        .searchable(text: $search, prompt: "Lente ou arquivo")
+        .confirmationDialog("Excluir medição?", isPresented: deletionPresented, titleVisibility: .visible) {
+            Button("Excluir medição", role: .destructive) { deleteSelected() }
+            Button("Cancelar", role: .cancel) { deleting = nil }
+        } message: {
+            Text("O arquivo da fotografia será preservado.")
+        }
+    }
+
+    private var deletionPresented: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+    private func deleteSelected() {
+        guard let item = deleting else { return }
+        deleting = nil
+        Task { _ = await store.removeObservation(item.id) }
+    }
+    private var summarySection: some View {
+        Section {
+            Toggle("Incluir prévias JPEG", isOn: $previews)
+            Text("\(items.count) medições salvas").font(.headline)
+            Text("Histórico das fotos escolhidas em Análise → Salvar medição. Compare apenas cena, enquadramento, escala, iluminação e processamento semelhantes. Centro e periferia podem conter assuntos com detalhes diferentes.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var comparisonSection: some View {
+        let groups = LensStatistics.groups(items, by: groupBy)
+        return Section("Detalhe observado por configuração") {
+            Picker("Comparar por", selection: $groupBy) {
+                ForEach(LensGroupDimension.allCases) { dimension in
+                    Text(dimension.title).tag(dimension)
                 }
             }
-            Section("Medições") {
-                ForEach(items) { item in
-                    NavigationLink { LensObservationDetail(item: item) } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text((item.sourceName as NSString).lastPathComponent).lineLimit(1)
-                            Text(store.label(for: item)).font(.caption).foregroundStyle(.secondary)
-                            Text(String(format: "Centro %.1f · periferia %.1f", item.centerDetail, item.periphery)).font(.caption.monospacedDigit())
-                        }
-                    }
-                    .swipeActions { Button(role: .destructive) { deleting = item } label: { Label("Excluir medição", systemImage: "trash") } }
-                }
+            if groups.isEmpty {
+                Text("Não há valores informados para esta configuração.").foregroundStyle(.secondary)
+            } else {
+                LensDetailChart(groups: groups, dimensionTitle: groupBy.title)
+                ForEach(groups) { row in LensMeasurementGroupRow(group: row) }
             }
-        }.navigationTitle("Desempenho observado")
-            .searchable(text: $search, prompt: "Lente ou arquivo")
-            .confirmationDialog("Excluir medição?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button("Excluir medição", role: .destructive) { if let item = deleting { Task { _ = await store.removeObservation(item.id) } }; deleting = nil }
-                Button("Cancelar", role: .cancel) { deleting = nil }
-            } message: { Text("O arquivo da fotografia será preservado.") }
+            Text("A curva descreve esta amostra e não determina a melhor configuração da lente. Selecionar várias lentes, focais ou assuntos mistura condições de captura.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var observationsSection: some View {
+        Section("Medições") {
+            ForEach(items) { item in
+                observationRow(item)
+            }
+        }
+    }
+    private func observationRow(_ item: LensObservation) -> some View {
+        NavigationLink {
+            LensObservationDetail(item: item)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text((item.sourceName as NSString).lastPathComponent).lineLimit(1)
+                Text(store.label(for: item)).font(.caption).foregroundStyle(.secondary)
+                Text(String(format: "Centro %.1f · periferia %.1f", item.centerDetail, item.peripheryDetail))
+                    .font(.caption.monospacedDigit())
+            }
+        }
+        .swipeActions {
+            Button(role: .destructive) { deleting = item } label: { Label("Excluir medição", systemImage: "trash") }
+        }
+    }
+}
+
+private struct LensMeasurementGroupRow: View {
+    let group: LensMeasurementGroup
+    var body: some View {
+        Text(String(format: "%@ · %d medições · centro %.1f · periferia %.1f", group.label, group.count, group.center, group.periphery))
+            .font(.caption.monospacedDigit())
+    }
+}
+
+private struct LensDetailChartPoint: Identifiable {
+    let id: String
+    let label: String
+    let region: String
+    let value: Double
+}
+private struct LensDetailChart: View {
+    let groups: [LensMeasurementGroup]
+    let dimensionTitle: String
+    private var points: [LensDetailChartPoint] {
+        groups.flatMap { group in
+            [LensDetailChartPoint(id: "\(group.id)-center", label: group.label, region: "Centro", value: group.center),
+             LensDetailChartPoint(id: "\(group.id)-periphery", label: group.label, region: "Periferia", value: group.periphery)]
+        }
+    }
+    var body: some View {
+        Chart(points) { point in
+            LineMark(x: .value("Configuração", point.label), y: .value("Detalhe", point.value))
+                .foregroundStyle(by: .value("Região", point.region))
+            PointMark(x: .value("Configuração", point.label), y: .value("Detalhe", point.value))
+                .foregroundStyle(by: .value("Região", point.region))
+        }
+        .frame(height: 200)
+        .chartXAxisLabel { Text(dimensionTitle) }
+        .chartYAxisLabel("Mediana do índice de detalhe")
     }
 }
 

@@ -38,6 +38,14 @@ private actor FieldJournalStore {
         if FileManager.default.fileExists(atPath: url.path) {
             index = try decoder().decode(FieldJournalIndex.self, from: Data(contentsOf: url))
         }
+        // Tombstones win even if an older index is recovered with a stale reference.
+        let deleted = Set(index.deletedIDs ?? [])
+        if !deleted.isEmpty {
+            var cleaned = index
+            cleaned.sessions.removeAll { deleted.contains($0.id) }
+            if let id = cleaned.currentID, deleted.contains(id) { cleaned.currentID = nil }
+            if cleaned.sessions.count != index.sessions.count || cleaned.currentID != index.currentID { try writeIndex(cleaned) }
+        }
         var current: FieldSession?
         if let id = index.currentID { current = try read(id) }
         let keys = Set(current?.events.compactMap { event in
@@ -46,7 +54,18 @@ private actor FieldJournalStore {
         return (current, index.sessions.sorted { $0.updatedAt > $1.updatedAt }, keys)
     }
     func read(_ id: UUID) throws -> FieldSession {
-        try decoder().decode(FieldSession.self, from: Data(contentsOf: file(id)))
+        guard !(index.deletedIDs ?? []).contains(id) else { throw TrailFileError.invalid("Esta trilha foi excluída.") }
+        return try decoder().decode(FieldSession.self, from: Data(contentsOf: file(id)))
+    }
+    func snapshot() -> (sessions: [FieldSession], failures: Int) {
+        var sessions: [FieldSession] = []
+        var failures = 0
+        // No suspension point: all files belong to one actor-index snapshot. A concurrent
+        // deletion/import cannot change the index midway through this report read.
+        for item in index.sessions {
+            do { sessions.append(try read(item.id)) } catch { failures += 1 }
+        }
+        return (sessions, failures)
     }
     func save(_ session: FieldSession, currentID: UUID?) throws -> [FieldSessionSummary] {
         try prepareDirectory()
@@ -527,14 +546,9 @@ private actor FieldJournalStore {
 
     func sessionsSnapshot() async -> [FieldSession] {
         flushEventBuffer(); persistCurrent(); _ = await lastSaveTask?.value
-        let currentCopy = current
-        var sessions = currentCopy.map { [$0] } ?? []
-        var failures = 0
-        for item in history where item.id != currentCopy?.id {
-            do { sessions.append(try await store.read(item.id)) } catch { failures += 1 }
-        }
-        if failures > 0 { storageStatus = "Não foi possível ler \(failures) trilha(s); o relatório inclui apenas os diários legíveis." }
-        return sessions
+        let snapshot = await store.snapshot()
+        if snapshot.failures > 0 { storageStatus = "Não foi possível ler \(snapshot.failures) trilha(s); o relatório inclui apenas os diários legíveis." }
+        return snapshot.sessions
     }
 
     func exportSelectedTrail(format: TrailArchiveFormat) async -> URL? {
