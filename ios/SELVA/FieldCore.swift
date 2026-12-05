@@ -92,13 +92,15 @@ struct FieldSession: Codable, Identifiable, Sendable {
     var events: [FieldEvent] = []
     // Optional preserves decoding of locally recorded journals from earlier versions.
     var importedSource: String? = nil
+    // Estimated frames from drops in recordable shots, never physical shutter button presses.
+    var estimatedClicks: Int? = nil
 
     var summary: FieldSessionSummary {
         FieldSessionSummary(id: id, name: name, startedAt: startedAt, updatedAt: updatedAt,
                             endedAt: endedAt, distanceMeters: distanceMeters, points: points.count,
                             photos: events.filter { $0.kind == .photo }.count,
                             occurrences: events.filter { $0.kind != .photo }.count,
-                            recordedDurationSeconds: FieldMath.recordedDuration(points))
+                            recordedDurationSeconds: FieldMath.recordedDuration(points), estimatedClicks: estimatedClicks)
     }
 }
 
@@ -113,6 +115,7 @@ struct FieldSessionSummary: Codable, Identifiable, Sendable {
     var photos: Int
     var occurrences: Int
     var recordedDurationSeconds: Double? = nil
+    var estimatedClicks: Int? = nil
 }
 
 enum FieldMath {

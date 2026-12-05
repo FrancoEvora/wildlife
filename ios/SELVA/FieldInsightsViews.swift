@@ -26,7 +26,10 @@ struct FieldStatisticsView: View {
                 LabeledContent("Distância", value: String(format: "%.2f km", report.distanceMeters / 1000))
                 LabeledContent("Tempo com GPS contínuo", value: String(format: "%.1f h", report.gpsSeconds / 3600))
                 LabeledContent("Fotos registradas", value: String(report.photos))
+                LabeledContent("Disparos estimados", value: String(report.estimatedClicks))
                 LabeledContent("Ocorrências de campo", value: String(report.occurrences))
+                Text("Disparos estimados somam apenas trilhas que armazenaram o contador; não incluem sessões antigas sem essa coleta.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Fotos por mês") {
                 Chart(report.months) { month in

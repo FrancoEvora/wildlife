@@ -153,7 +153,7 @@ private struct SpeciesPhotoChoice: Identifiable {
     var id: UUID { event.id }
 }
 
-private struct SpeciesEntryForm: View {
+struct SpeciesEntryForm: View {
     let existing: SpeciesIdentification?
     @State private var recordID: UUID
     @Environment(\.dismiss) private var dismiss
@@ -180,10 +180,14 @@ private struct SpeciesEntryForm: View {
     @State private var awaitingLocation = false
     @State private var saving = false
 
-    init(existing: SpeciesIdentification? = nil) {
+    /// Entry directly from a camera photograph or a reviewed visual-identification suggestion.
+    /// Neither Vision nor the Apple visual lookup interface silently confirms a species.
+    init(existing: SpeciesIdentification? = nil, photoPath: String? = nil,
+         photoOrigin: String? = nil, suggestedName: String = "") {
         self.existing = existing; _recordID = State(initialValue: existing?.id ?? UUID())
         _scientific = State(initialValue: existing?.scientificName ?? "")
-        _common = State(initialValue: existing?.commonName ?? "")
+        _common = State(initialValue: existing?.commonName ?? suggestedName)
+        _query = State(initialValue: suggestedName)
         _confirmed = State(initialValue: existing?.confirmedByUser ?? false)
         _observed = State(initialValue: existing?.observationDate ?? Date())
         _habitat = State(initialValue: existing?.habitat ?? "")
@@ -191,9 +195,9 @@ private struct SpeciesEntryForm: View {
         _note = State(initialValue: existing?.note ?? "")
         _coordinate = State(initialValue: existing?.coordinate)
         _hideLocation = State(initialValue: existing?.protectsLocation ?? true)
-        let initialPhoto = existing?.photo ?? ImageAnalysisStore.shared.sourceName
+        let initialPhoto = existing?.photo ?? photoPath ?? ImageAnalysisStore.shared.sourceName
         _photo = State(initialValue: initialPhoto); _knownPhoto = State(initialValue: initialPhoto)
-        _photoOrigin = State(initialValue: existing?.photoOrigin)
+        _photoOrigin = State(initialValue: existing?.photoOrigin ?? photoOrigin)
         _taxonKey = State(initialValue: existing?.taxonKey)
         _knownScientific = State(initialValue: existing?.scientificName ?? "")
         _kept = State(initialValue: existing?.attachments ?? [])
@@ -221,6 +225,7 @@ private struct SpeciesEntryForm: View {
                 TextField("Nome popular", text: $common)
                 TextField("Nome científico", text: $scientific).textInputAutocapitalization(.never)
                 Toggle("Identificação confirmada por mim", isOn: $confirmed)
+                Text("A identificação sugerida é apenas uma hipótese até você conferir e ativar a confirmação.").font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup("Consultar nome científico") {
                     TextField("Nome para buscar", text: $query)
                     Button("Consultar GBIF") { model.search(query) }.disabled(model.searching || query.count < 2)

@@ -14,6 +14,7 @@ struct AnalysisView: View {
     @State private var rgbHistogram = false
     @State private var saveMeasurement = false
     @State private var lookupSelection: LookupSelection?
+    @State private var speciesPrefill: SpeciesPrefill?
 
     var body: some View {
         ScrollView {
@@ -101,6 +102,9 @@ struct AnalysisView: View {
         .sheet(item: $lookupSelection) { selection in
             VisualLookupView(image: selection.image, sourceName: selection.sourceName)
         }
+        .sheet(item: $speciesPrefill) { seed in
+            NavigationStack { SpeciesEntryForm(photoPath: seed.photo, suggestedName: seed.name) }
+        }
     }
 
     private var importPanel: some View {
@@ -177,13 +181,22 @@ struct AnalysisView: View {
             Text("Assunto sugerido").font(.headline)
             ForEach(result.subjects) { candidate in
                 HStack {
-                    Text(candidate.displayName)
+                    VStack(alignment: .leading) {
+                        Text(candidate.displayName)
+                        Text(String(format: "%.0f%% · assunto sugerido", candidate.confidence * 100))
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Text(String(format: "%.0f%%", candidate.confidence * 100)).monospacedDigit().foregroundStyle(.secondary)
-                }
-                .font(.subheadline)
+                    Button("Usar") {
+                        speciesPrefill = SpeciesPrefill(name: candidate.displayName, photo: result.sourceName)
+                    }.buttonStyle(.bordered).font(.caption)
+                }.font(.subheadline)
             }
-            Text("Scores do classificador local da Apple; podem indicar assuntos amplos e podem estar errados. Não são confirmação de espécie. Registre uma identificação ou hipótese no catálogo de espécies.")
+            Button {
+                speciesPrefill = SpeciesPrefill(name: "", photo: result.sourceName)
+            } label: { Label("Registrar espécie desta imagem", systemImage: "leaf") }
+                .buttonStyle(.bordered)
+            Text("Use um assunto sugerido apenas como ponto de partida; confirme o nome da espécie antes de marcá-la como identificada.")
                 .font(.caption).foregroundStyle(.secondary)
             Button {
                 if let image = store.preview {
@@ -227,6 +240,12 @@ struct AnalysisView: View {
     private func importImage(_ url: URL) {
         store.analyze(fileURL: url, sourceName: url.lastPathComponent)
     }
+}
+
+private struct SpeciesPrefill: Identifiable {
+    let id = UUID()
+    let name: String
+    let photo: String
 }
 
 private struct LookupSelection: Identifiable {

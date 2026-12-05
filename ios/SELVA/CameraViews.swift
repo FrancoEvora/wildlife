@@ -4,6 +4,7 @@ import UIKit
 struct CameraControlsView: View {
     let address: String
     let profile: String
+    var meterSuggestion: MeterExposureSuggestion? = nil
     @ObservedObject private var control = CameraControl.shared
     @ObservedObject private var session = CameraSession.shared
     @State private var addressError: String?
@@ -26,6 +27,17 @@ struct CameraControlsView: View {
                 }.disabled(control.busy || session.active)
             }
 
+            if let suggestion = meterSuggestion {
+                Section("Exposição sugerida pelo fotômetro") {
+                    Text(String(format: "%@ · f/%.1f · ISO %.0f", LightMeterMath.shutterLabel(suggestion.seconds), suggestion.aperture, suggestion.iso))
+                        .font(.title3.bold()).monospacedDigit()
+                    Text("A medição do iPhone é aproximada. Consulte primeiro a Canon e revise os controles disponíveis; o Wildlife não altera a câmera sem sua confirmação.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Preparar esta exposição") { control.stageMeterExposure(suggestion) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(control.settings.isEmpty || control.busy || session.active)
+                }
+            }
             if !control.settings.isEmpty {
                 Section("Valores disponíveis") {
                     ForEach(control.settings) { setting in
@@ -204,9 +216,17 @@ struct CameraGalleryView: View {
                         }
                     }
                     if !library.selection.isEmpty {
-                        Button { if configure() { library.enqueueSelected() } } label: {
-                            Label("Transferir seleção (\(library.selection.count))", systemImage: "square.and.arrow.down")
+                        Button {
+                            if configure() {
+                                library.enqueueOriginal(paths: library.selection.sorted())
+                                library.selection = []
+                            }
+                        } label: {
+                            Label("Baixar originais selecionados (\(library.selection.count))", systemImage: "square.and.arrow.down")
                         }.buttonStyle(.borderedProminent)
+                        Button { if configure() { library.enqueueSelected() } } label: {
+                            Label("Transferir conforme opções", systemImage: "slider.horizontal.3")
+                        }.buttonStyle(.bordered)
                         Button("Limpar seleção") { library.selection = [] }
                     }
                 }
@@ -251,6 +271,11 @@ struct CameraGalleryView: View {
                 } label: {
                     Image(systemName: "eye").frame(width: 32, height: 36)
                 }.buttonStyle(.borderless).accessibilityLabel("Abrir prévia de " + file.name)
+                Button {
+                    if configure() { library.enqueueOriginal(paths: [file.path]) }
+                } label: {
+                    Image(systemName: "square.and.arrow.down.fill").frame(width: 32, height: 36)
+                }.buttonStyle(.borderless).accessibilityLabel("Baixar original " + file.name)
             }
         }
     }

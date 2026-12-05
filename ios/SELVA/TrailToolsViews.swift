@@ -80,69 +80,116 @@ import UserNotifications
 
 struct TrailHistoryView: View {
     @ObservedObject private var journal = FieldJournal.shared
-    @ObservedObject private var guide = TrailGuidanceController.shared
-    @ObservedObject private var camera = CameraSession.shared
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var sort = TrailSort.newest
     @State private var editing: FieldSessionSummary?
     @State private var deleting: FieldSessionSummary?
-    @State private var name = ""
-    @State private var showRename = false
-    @State private var showDelete = false
     @State private var busy = false
     var onSelect: (() -> Void)? = nil
     private var items: [FieldSessionSummary] { TrailManagement.filtered(journal.history, search: query, sort: sort) }
+
     var body: some View {
         List {
             Section {
+                Text("Toque em Abrir para visualizar o percurso. Renomear e excluir ficam no próprio cartão, sem precisar de gestos ocultos.")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 Picker("Ordenar", selection: $sort) { ForEach(TrailSort.allCases) { Text($0.rawValue).tag($0) } }
-                Button("Mostrar saída atual") { journal.showCurrent(); onSelect?(); dismiss() }
+                Button { journal.showCurrent(); onSelect?(); dismiss() } label: {
+                    Label("Abrir saída atual", systemImage: "location.circle.fill").frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            Section("\(items.count) trilha(s)") {
-                if items.isEmpty { Text("Nenhuma trilha encontrada.").foregroundStyle(.secondary) }
+            Section("Trilhas salvas · \(items.count)") {
+                if items.isEmpty { ContentUnavailableView("Nenhuma trilha encontrada", systemImage: "map", description: Text("Tente outro nome ou registre uma saída.")) }
                 ForEach(items) { item in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(item.name).font(.headline).lineLimit(3)
+                        Text(item.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(String(format: "%.2f km · %d fotos · %d ocorrências", item.distanceMeters / 1_000, item.photos, item.occurrences))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Cliques estimados: \(item.estimatedClicks.map(String.init) ?? "não medido") · \(Int(TrailManagement.duration(item) / 60)) min")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         Button {
+                            guard !busy else { return }
                             busy = true
                             Task { await journal.selectSession(item.id); busy = false; onSelect?(); dismiss() }
                         } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(item.name).font(.headline)
-                                Text(item.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                                Text(String(format: "%.2f km · %d fotos · %d registros", item.distanceMeters / 1_000, item.photos, item.occurrences)).font(.caption).foregroundStyle(.secondary)
-                                Text("\(item.recordedDurationSeconds == nil ? "Duração aproximada" : "Duração registrada"): \(Int(TrailManagement.duration(item) / 60)) min").font(.caption2).foregroundStyle(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                        HStack {
-                            Button("Renomear", systemImage: "pencil") { editing = item; name = item.name; showRename = true }
-                            Spacer()
-                            Button("Excluir", systemImage: "trash", role: .destructive) { deleting = item; showDelete = true }
-                        }.buttonStyle(.borderless).font(.caption).disabled(!journal.canManage(item.id) || busy)
-                        if !journal.canManage(item.id) && !journal.isChangingJournal {
-                            Text("Pare a gravação e a orientação desta trilha para editá-la.").font(.caption2).foregroundStyle(.orange)
+                            Label("Abrir trilha", systemImage: "map.fill").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).disabled(busy)
+                        HStack(spacing: 12) {
+                            Button { editing = item } label: {
+                                Label("Renomear", systemImage: "pencil").frame(maxWidth: .infinity)
+                            }.buttonStyle(.bordered)
+                            Button(role: .destructive) { deleting = item } label: {
+                                Label("Excluir", systemImage: "trash").frame(maxWidth: .infinity)
+                            }.buttonStyle(.bordered).tint(.red)
+                        }.disabled(!journal.canManage(item.id) || busy)
+                        if !journal.canManage(item.id) {
+                            Text("Esta trilha está em uso. Encerre sua gravação ou orientação para editá-la.")
+                                .font(.caption2).foregroundStyle(.orange)
                         }
-                    }.padding(.vertical, 4)
+                    }.padding(.vertical, 9)
                 }
             }
             Section { Text(journal.storageStatus).font(.caption).foregroundStyle(.secondary) }
         }
-        .navigationTitle("Minhas trilhas")
-        .searchable(text: $query, prompt: "Nome da trilha")
-        .disabled(journal.isChangingJournal)
-        .alert("Renomear trilha", isPresented: $showRename) {
-            TextField("Nome", text: $name)
-            Button("Cancelar", role: .cancel) { }
-            Button("Salvar") { if let editing { Task { _ = await journal.renameSession(editing.id, name: name) } } }
+        .navigationTitle("Gerenciar trilhas")
+        .searchable(text: $query, prompt: "Buscar pelo nome")
+        .sheet(item: $editing) { item in
+            NavigationStack {
+                TrailRenameView(item: item)
+            }.presentationDetents([.medium])
         }
-        .confirmationDialog("Excluir esta trilha?", isPresented: $showDelete, titleVisibility: .visible) {
+        .confirmationDialog("Excluir definitivamente esta trilha?", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), titleVisibility: .visible) {
             Button("Excluir trilha", role: .destructive) {
-                if let deleting { Task { _ = await journal.deleteSession(deleting.id); await TrailSafetyMonitor.shared.reload() } }
+                guard let selected = deleting else { return }
+                deleting = nil
+                Task { _ = await journal.deleteSession(selected.id); await TrailSafetyMonitor.shared.reload() }
             }
-            Button("Cancelar", role: .cancel) { }
+            Button("Cancelar", role: .cancel) { deleting = nil }
         } message: {
-            Text("\(deleting?.name ?? ""). O traçado e os registros deste diário serão removidos. Fotos originais, cópias transferidas e arquivos anexos no iPhone serão preservados. A ação não pode ser desfeita.")
+            Text("A trilha \(deleting?.name ?? "") e os registros deste diário serão excluídos. Fotos transferidas e arquivos de mídia serão preservados.")
         }
+    }
+}
+
+private struct TrailRenameView: View {
+    let item: FieldSessionSummary
+    @ObservedObject private var journal = FieldJournal.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var saving = false
+    @State private var error: String?
+    init(item: FieldSessionSummary) {
+        self.item = item
+        _name = State(initialValue: item.name)
+    }
+    var body: some View {
+        Form {
+            Section("Nome da trilha") {
+                TextField("Nome", text: $name).textInputAutocapitalization(.sentences)
+                Text("O nome será exibido no histórico, no mapa e na exportação.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let error { Section { Text(error).font(.caption).foregroundStyle(.orange) } }
+            Section {
+                Button(saving ? "Salvando…" : "Salvar novo nome") {
+                    guard !saving else { return }
+                    saving = true; error = nil
+                    Task {
+                        let saved = await journal.renameSession(item.id, name: name)
+                        saving = false
+                        if saved { dismiss() }
+                        else { error = journal.storageStatus }
+                    }
+                }.buttonStyle(.borderedProminent)
+                    .disabled(saving || TrailManagement.cleanName(name) == nil)
+            }
+        }.navigationTitle("Renomear trilha")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() }.disabled(saving) } }
+            .interactiveDismissDisabled(saving)
     }
 }
 

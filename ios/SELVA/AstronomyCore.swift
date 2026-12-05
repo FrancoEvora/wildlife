@@ -298,3 +298,38 @@ enum LightMeterMath {
         return String(format: "1/%.0f s", 1 / seconds)
     }
 }
+
+
+// Reflected-light exposure suggestion for an explicitly chosen shutter and aperture.
+// It estimates a *standard ISO*; the user must review Canon camera abilities before applying.
+struct MeterExposureSuggestion: Identifiable, Sendable {
+    var id = UUID()
+    var seconds: Double
+    var aperture: Double
+    var iso: Double
+    var requiredISO: Double
+    var differenceEV: Double
+    var warning: String?
+    var shutterToken: String {
+        if seconds >= 1 { return String(format: "%.0f", seconds) + "\"" }
+        return "1/\(Int((1 / seconds).rounded()))"
+    }
+    var apertureToken: String { String(format: "%.1f", aperture) }
+    var isoToken: String { String(Int(iso)) }
+}
+enum MeterExposureAdvisor {
+    static let isos: [Double] = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600]
+    static func recommend(ev100: Double, aperture: Double, seconds: Double) -> MeterExposureSuggestion? {
+        guard ev100.isFinite, abs(ev100) < 45, aperture.isFinite, aperture > 0, aperture < 256,
+              seconds.isFinite, seconds > 0, seconds < 120 else { return nil }
+        let required = 100 * aperture * aperture / (pow(2, ev100) * seconds)
+        guard required.isFinite, required > 0 else { return nil }
+        let iso = isos.min(by: { abs(log2($0 / required)) < abs(log2($1 / required)) })!
+        let difference = log2(iso / required)
+        let warning: String?
+        if required > isos.last! { warning = "Luz insuficiente para esta velocidade/abertura dentro da faixa ISO sugerida. A foto pode ficar subexposta; considere uma abertura maior, iluminação ou velocidade menor." }
+        else if required < isos.first! { warning = "Luz muito intensa para a combinação; ISO mínimo pode produzir exposição maior. Considere uma velocidade mais rápida." }
+        else { warning = nil }
+        return MeterExposureSuggestion(seconds: seconds, aperture: aperture, iso: iso, requiredISO: required, differenceEV: difference, warning: warning)
+    }
+}

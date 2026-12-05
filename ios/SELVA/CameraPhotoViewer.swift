@@ -312,6 +312,7 @@ struct CameraPhotoViewer: View {
     @State private var confirmLegacy = false
     @State private var legacyActionIsTransfer = false
     @State private var actionStatus = ""
+    @State private var showSpecies = false
 
     var body: some View {
         NavigationStack {
@@ -362,13 +363,23 @@ struct CameraPhotoViewer: View {
                                 Button("Procurar no iPhone") { model.loadAvailable(reference) }.font(.caption).disabled(model.loading)
                             }
                         }
-                        Button {
-                            if model.resolvedOrigin == nil && reference.origin == nil { legacyActionIsTransfer = true; confirmLegacy = true }
-                            else { transfer(allowLegacy: false) }
-                        } label: { Label("Transferir foto", systemImage: "square.and.arrow.down") }
-                            .disabled(!reference.isValid || model.loading)
-                        Text(library.transferFormat.title + " → " + library.transferDestination.title)
+                        if model.localOriginalURL == nil {
+                            Button {
+                                if model.resolvedOrigin == nil && reference.origin == nil { legacyActionIsTransfer = true; confirmLegacy = true }
+                                else { transfer(allowLegacy: false) }
+                            } label: {
+                                Label("Baixar ORIGINAL para o iPhone", systemImage: "square.and.arrow.down.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent).disabled(!reference.isValid || model.loading)
+                        } else {
+                            Label("Original já salvo no iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                        Text("Mantém RAW/JPEG original e salva uma cópia em Arquivos. Destino atual: " + library.transferDestination.title + ".")
                             .font(.caption2).foregroundStyle(.secondary)
+                        Button { showSpecies = true } label: {
+                            Label("Registrar espécie desta foto", systemImage: "leaf")
+                        }.buttonStyle(.bordered)
                         if !actionStatus.isEmpty { Text(actionStatus).font(.caption).foregroundStyle(.secondary) }
                         if let origin = model.resolvedOrigin ?? reference.canonicalOrigin {
                             Text("Endereço CCAPI: " + origin).font(.caption2.monospaced()).foregroundStyle(.secondary)
@@ -386,6 +397,9 @@ struct CameraPhotoViewer: View {
             .sheet(isPresented: $showAnalysis) {
                 NavigationStack { AnalysisView().toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { showAnalysis = false } } } }
             }
+            .sheet(isPresented: $showSpecies) {
+                NavigationStack { SpeciesEntryForm(photoPath: reference.path, photoOrigin: reference.canonicalOrigin) }
+            }
             .confirmationDialog("Consultar a câmera atual?", isPresented: $confirmLegacy, titleVisibility: .visible) {
                 Button(legacyActionIsTransfer ? "Transferir do endereço atual" : "Carregar do endereço atual") {
                     if legacyActionIsTransfer { transfer(allowLegacy: true) }
@@ -401,7 +415,7 @@ struct CameraPhotoViewer: View {
         }.preferredColorScheme(.dark).tint(Color(red: 0.85, green: 0.06, blue: 0.08))
     }
     private func transfer(allowLegacy: Bool) {
-        _ = library.enqueue(reference: model.referenceForTransfer(reference), allowLegacyCurrentCamera: allowLegacy)
+        _ = library.enqueue(reference: model.referenceForTransfer(reference), allowLegacyCurrentCamera: allowLegacy, original: true)
         actionStatus = library.status
     }
 }

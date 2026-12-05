@@ -186,6 +186,7 @@ import BackgroundTasks
                 }
                 lastPoll = t
                 let d = counter.ingest(data); remaining = counter.remaining
+                if d > 0 { FieldJournal.shared.recordEstimatedClicks(d) }
                 if !baseline && d > 0 {
                     CameraPhotoLibrary.shared.noteCaptureActivity(at: t)
                     estimates += d; var planned: [Double] = []

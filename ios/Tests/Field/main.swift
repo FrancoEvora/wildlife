@@ -56,7 +56,12 @@ func runFieldCoreChecks() {
     precondition(withMedia.events[0].attachments?.first == clip, "Media labels and association must survive journal persistence")
     precondition(withMedia.events[1].photoOrigin == cameraA, "The camera endpoint must survive journal persistence so a map marker opens the correct source")
     precondition(FieldMath.gpx(trip).contains(clip.relativeFilename), "GPX should retain a reference to attached media")
-    print("Field journal: distance, GPS freshness, RAW/JPEG identity, GPX and persistence checks passed")
+    var withClicks = trip
+    withClicks.estimatedClicks = 37
+    let clicked = try! JSONDecoder().decode(FieldSession.self, from: JSONEncoder().encode(withClicks))
+    precondition(clicked.estimatedClicks == 37, "Estimated clicks are persisted separately from file events")
+    precondition(restored.estimatedClicks == nil, "Old trails without click counts must remain unmeasured, not zero")
+    print("Field journal: distance, GPS freshness, RAW/JPEG identity, GPX and click persistence passed")
 }
 
 runFieldCoreChecks()

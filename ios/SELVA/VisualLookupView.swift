@@ -10,6 +10,8 @@ struct VisualLookupView: View {
     let sourceName: String
     @Environment(\.dismiss) private var dismiss
     @State private var state = VisualLookupState.loading
+    @State private var speciesName = ""
+    @State private var showEntry = false
 
     var body: some View {
         NavigationStack {
@@ -31,11 +33,21 @@ struct VisualLookupView: View {
                     .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 Text("As sugestões aparecem na interface da Apple. Confira as características da espécie antes de registrar uma hipótese ou identificação no caderno.")
                     .font(.caption).foregroundStyle(.secondary)
-                NavigationLink { SpeciesNotebookView() } label: {
-                    Label("Registrar no caderno de espécies", systemImage: "leaf")
-                        .frame(maxWidth: .infinity)
+                HStack {
+                    TextField("Nome identificado (popular ou científico)", text: $speciesName)
+                        .textInputAutocapitalization(.words)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Colar") {
+                        if let name = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                            speciesName = String(name.prefix(120))
+                        }
+                    }.buttonStyle(.bordered)
                 }
-                .buttonStyle(.borderedProminent).tint(Color(red: 0.8, green: 0.02, blue: 0.08))
+                Button { showEntry = true } label: {
+                    Label("Usar identificação no caderno", systemImage: "leaf").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).tint(Color(red: 0.8, green: 0.02, blue: 0.08))
+                Text("Após ver o resultado da Apple, informe o nome uma vez aqui. O iOS não permite ao Wildlife ler automaticamente a espécie escolhida no painel da Apple. A foto será vinculada ao formulário.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             .padding(18)
             .background(Color.black)
@@ -44,6 +56,9 @@ struct VisualLookupView: View {
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Fechar") { dismiss() } } }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showEntry) {
+            NavigationStack { SpeciesEntryForm(photoPath: sourceName, suggestedName: speciesName.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
     }
 }
 

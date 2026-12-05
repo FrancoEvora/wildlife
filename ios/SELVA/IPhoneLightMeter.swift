@@ -121,12 +121,27 @@ private struct MeterCameraPreview: UIViewRepresentable {
 struct IPhoneLightMeterView: View {
     @StateObject private var model = IPhoneLightMeterModel()
     @AppStorage("wildlife.lightMeterCalibration") private var calibration = 0.0
-    @State private var aperture = 8.0
+    @State private var aperture = 5.6
+    @State private var subject = PhotographySubject.flight
+    @State private var selectedSuggestion: MeterExposureSuggestion?
     @State private var targetISO = 400.0
     @State private var frozen: IPhoneMeterReading?
     @Environment(\.scenePhase) private var scenePhase
     private var value: IPhoneMeterReading? { frozen ?? model.reading }
     private var ev: Double? { value.flatMap { LightMeterMath.ev100(aperture: $0.aperture, seconds: $0.seconds, iso: $0.iso, calibration: calibration) } }
+    private var suggestedSeconds: Double {
+        switch subject {
+        case .flight: return 1.0 / 2000
+        case .perched: return 1.0 / 800
+        case .macro: return 1.0 / 250
+        case .landscape: return 1.0 / 125
+        case .night: return 1.0
+        case .manual: return 1.0 / 800
+        }
+    }
+    private var recommendation: MeterExposureSuggestion? {
+        ev.flatMap { MeterExposureAdvisor.recommend(ev100: $0, aperture: aperture, seconds: suggestedSeconds) }
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -155,6 +170,30 @@ struct IPhoneLightMeterView: View {
                     Button { Task { await model.start() } } label: { Label(model.starting ? "Abrindo câmera…" : "Iniciar fotômetro", systemImage: "camera.metering.center.weighted") }
                         .buttonStyle(.borderedProminent).disabled(model.starting)
                 }
+                GroupBox("Sugestão de configuração para a Canon R5") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker("Assunto", selection: $subject) {
+                            ForEach(PhotographySubject.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        Text("Escolha abaixo a abertura que sua lente realmente permite. A velocidade sugerida é uma referência do tipo de assunto.").font(.caption).foregroundStyle(.secondary)
+                        if let proposal = recommendation {
+                            Text(String(format: "%@ · f/%.1f · ISO %.0f", LightMeterMath.shutterLabel(proposal.seconds), proposal.aperture, proposal.iso))
+                                .font(.title3.bold()).monospacedDigit()
+                            Text(String(format: "ISO estimado: %.0f · arredondamento: %+.2f EV", proposal.requiredISO, proposal.differenceEV))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let warning = proposal.warning { Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption) }
+                            Button {
+                                selectedSuggestion = proposal
+                            } label: {
+                                Label("Revisar estes ajustes na R5", systemImage: "camera.aperture").frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent).disabled(CameraSession.shared.active || value?.adjusting == true)
+                            Text("Os valores serão preparados apenas se a R5 permitir a escrita. Você confirma tudo antes de aplicar. A câmera pode estar em um modo que bloqueie velocidade, abertura ou ISO.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Inicie o fotômetro para receber uma sugestão.").foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 GroupBox("Exposição equivalente para a câmera") {
                     VStack(alignment: .leading, spacing: 12) {
                         Picker("Abertura", selection: $aperture) {
@@ -182,6 +221,17 @@ struct IPhoneLightMeterView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding()
         }.navigationTitle("Fotômetro do iPhone")
+            .sheet(item: $selectedSuggestion) { suggestion in
+                NavigationStack {
+                    CameraControlsView(address: CameraSession.shared.address, profile: subject.rawValue, meterSuggestion: suggestion)
+                        .navigationTitle("Revisar na R5")
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Concluir") { selectedSuggestion = nil }
+                            }
+                        }
+                }
+            }
             .onDisappear { model.stop(); frozen = nil }
             .onChange(of: scenePhase) { _, phase in if phase != .active { model.stop(); frozen = nil } }
     }

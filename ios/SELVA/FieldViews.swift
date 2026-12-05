@@ -128,11 +128,15 @@ struct FieldJournalView: View {
                 Label("Visualizando uma saída do histórico", systemImage: "clock").font(.caption).foregroundStyle(.orange)
                 Button("Voltar à saída atual") { journal.showCurrent() }
             }
-            HStack(spacing: 22) {
+            HStack(spacing: 16) {
                 fieldMetric("Percurso", String(format: "%.2f km", (session?.distanceMeters ?? 0) / 1_000))
                 fieldMetric("Fotos", "\(session?.events.filter { $0.kind == .photo }.count ?? 0)")
-                fieldMetric("Ocorrências", "\(session?.events.filter { $0.kind != .photo }.count ?? 0)")
             }.padding(.top, 4)
+            HStack(spacing: 16) {
+                fieldMetric("Cliques estimados", session?.estimatedClicks.map(String.init) ?? "—")
+                fieldMetric("Ocorrências", "\(session?.events.filter { $0.kind != .photo }.count ?? 0)")
+            }
+            Text("Cliques: estimativa de exposições pelo contador da Canon, não quantidade física de pressões no botão. Fotos: arquivos confirmados.").font(.caption2).foregroundStyle(.secondary)
             if session?.interruptionRecovered == true {
                 Text("Os dados anteriores foram recuperados após uma interrupção. Ao retomar o GPS, será criado outro trecho do percurso.")
                     .font(.caption).foregroundStyle(.orange)

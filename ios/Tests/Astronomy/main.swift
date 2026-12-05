@@ -71,4 +71,10 @@ check(abs(LightMeterMath.ev100(aperture: 16, seconds: 1.0 / 125, iso: 100, calib
 check(LightMeterMath.ev100(aperture: 0, seconds: 1, iso: 100) == nil, "Invalid aperture")
 check(LightMeterMath.ev100(aperture: 4, seconds: 0, iso: 100) == nil, "Invalid exposure duration")
 check(LightMeterMath.seconds(ev100: .nan, aperture: 4, iso: 100) == nil, "Non-finite meter values")
+let suggestionEV = LightMeterMath.ev100(aperture: 5.6, seconds: 1.0 / 800, iso: 800)!
+let suggestion = MeterExposureAdvisor.recommend(ev100: suggestionEV, aperture: 5.6, seconds: 1.0 / 800)!
+check(suggestion.iso == 800 && suggestion.shutterToken == "1/800", "Recommendation should recover reference camera settings")
+check(suggestion.warning == nil && abs(suggestion.differenceEV) < 0.0001, "Exact ISO has no rounding error")
+check(MeterExposureAdvisor.recommend(ev100: .nan, aperture: 5.6, seconds: 1.0 / 800) == nil, "Invalid meter suggestion is rejected")
+check(MeterExposureAdvisor.recommend(ev100: -5, aperture: 8, seconds: 1.0 / 2000)?.warning != nil, "Insufficient light warning")
 print("Astronomy and photometry: \(checks) checks passed")

@@ -13,6 +13,7 @@ struct FieldReport: Sendable {
     let trips: Int
     let importedRoutes: Int
     let photos: Int
+    let estimatedClicks: Int
     let occurrences: Int
     let distanceMeters: Double
     let gpsSeconds: TimeInterval
@@ -26,14 +27,14 @@ struct FieldReport: Sendable {
         let dated = sessions.filter { calendar.component(.year, from: $0.startedAt) == year }
         let selected = dated.filter { $0.importedSource == nil }
         var months = (1...12).map { FieldMonthSummary(id: $0) }
-        var photos = 0, occurrences = 0, distance = 0.0, gps = 0.0
+        var photos = 0, clicks = 0, occurrences = 0, distance = 0.0, gps = 0.0
         var hours = [Int](repeating: 0, count: 24)
         for session in selected {
             let index = max(0, min(11, calendar.component(.month, from: session.startedAt) - 1))
             months[index].trips += 1
             let photoCount = session.events.filter { $0.kind == .photo }.count
             let occurrenceCount = session.events.count - photoCount
-            photos += photoCount; occurrences += occurrenceCount
+            photos += photoCount; clicks += max(0, session.estimatedClicks ?? 0); occurrences += occurrenceCount
             months[index].photos += photoCount; months[index].occurrences += occurrenceCount
             let meters = session.distanceMeters.isFinite ? max(0, session.distanceMeters) : 0
             distance += meters; months[index].distanceMeters += meters
@@ -49,7 +50,7 @@ struct FieldReport: Sendable {
         }
         let species = identifications.filter { calendar.component(.year, from: $0.observationDate) == year }
         let confirmed = species.filter(\.confirmedByUser).count
-        return FieldReport(year: year, trips: selected.count, importedRoutes: dated.count - selected.count, photos: photos, occurrences: occurrences,
+        return FieldReport(year: year, trips: selected.count, importedRoutes: dated.count - selected.count, photos: photos, estimatedClicks: clicks, occurrences: occurrences,
             distanceMeters: distance, gpsSeconds: gps,
             namedSpecies: Set(species.map(\.groupingKey).filter { !$0.isEmpty }).count,
             confirmedObservations: confirmed, hypotheses: species.count - confirmed, months: months, hours: hours)
@@ -70,6 +71,7 @@ struct FieldReport: Sendable {
         Distância registrada: \(WildlifeCSV.number(distanceMeters / 1000, digits: 2)) km
         Tempo entre amostras GPS contínuas: \(WildlifeCSV.number(gpsSeconds / 3600, digits: 2)) h
         Fotografias registradas: \(photos)
+        Disparos estimados, somente saídas com coleta: \(estimatedClicks)
         Ocorrências: \(occurrences)
         Nomes distintos no caderno: \(namedSpecies)
         Observações confirmadas pelo usuário: \(confirmedObservations)

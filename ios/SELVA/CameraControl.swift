@@ -391,6 +391,26 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
         else { status = "Perfil preparado. Revise as \(pendingCount) alterações antes de aplicar na câmera." }
         return report
     }
+    /// Selects only exact/semantically equivalent tokens announced by CCAPI.
+    /// Leaves applying all changes to the existing reviewed, read-back-verified flow.
+    func stageMeterExposure(_ proposal: MeterExposureSuggestion) {
+        guard !busy, !CameraSession.shared.active, !settings.isEmpty else {
+            status = "Pause a sessão e toque em Consultar câmera antes de preparar a exposição."
+            return
+        }
+        let requests = [("tv", proposal.shutterToken), ("av", proposal.apertureToken), ("iso", proposal.isoToken)]
+        selectedValues = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.value) })
+        var messages: [String] = []
+        for (id, requested) in requests {
+            if let item = settings.first(where: { $0.id == id }), let accepted = resolveProfileValue(requested, for: item) {
+                selectedValues[id] = accepted
+                messages.append("\(item.title): \(accepted) disponível")
+            } else { messages.append("\(id): \(requested) indisponível no modo da câmera") }
+        }
+        results = messages
+        status = pendingCount == 0 ? "Nenhum ajuste pendente. Revise os valores e os itens indisponíveis." :
+            "\(pendingCount) valores preparados. Confira a lista e toque em Aplicar na câmera para confirmar."
+    }
     func applySelection(reviewed: [CameraProfileChange]? = nil) async {
         guard !busy, let client else { return }
         guard !CameraSession.shared.active else { status = "Pause o monitoramento antes de aplicar os ajustes."; return }

@@ -86,7 +86,8 @@ struct BurstReviewView: View {
     @State private var sort = "Centro"
     @State private var grouping = false
     @State private var showing: CameraPhotoReference?
-    @State private var onlyOriginals = true
+    @State private var onlyOriginals = false
+    @State private var manualPickerExpanded = false
     private var available: [CameraTransfer] {
         var identities = Set<String>()
         return library.transfers.filter { record in
@@ -102,31 +103,53 @@ struct BurstReviewView: View {
                 Text("Triagem local de até 24 fotos por comparação. Nenhuma fotografia é excluída automaticamente.").font(.subheadline)
                 Text("A ordem usa a quantidade de bordas e textura na imagem reduzida. Ruído e o fundo também elevam esse índice. Confira olhos, pose e intenção da imagem no visualizador.").font(.caption).foregroundStyle(.secondary)
             }
-            Section("Fotos disponíveis no iPhone") {
-                Toggle("Somente originais transferidos", isOn: $onlyOriginals).disabled(store.running)
-                if available.isEmpty { Text("Transfira fotos pela aba Fotos. JPEGs e prévias funcionam mesmo quando o CR3 não é decodificado pelo iPhone.").font(.caption).foregroundStyle(.secondary) }
-                ForEach(available) { item in
-                    Button { toggle(item.id) } label: {
-                        HStack {
-                            Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                            VStack(alignment: .leading) {
-                                Text(item.name).foregroundStyle(.primary)
-                                Text(item.format == .original ? "Original" : "Prévia JPEG").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                    }.disabled(store.running)
+            Section("Comparar agora") {
+                Text("Escolha uma sequência recente com um toque. O Wildlife analisa as cópias já salvas neste iPhone; nenhuma imagem é excluída.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button { store.analyze(Array(available.prefix(12))) } label: {
+                    Label("Comparar as 12 últimas fotos", systemImage: "square.stack.3d.up.fill")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).disabled(available.isEmpty || store.running || session.active)
+                Button { store.analyze(Array(available.prefix(24))) } label: {
+                    Label("Comparar até 24 fotos recentes", systemImage: "rectangle.stack")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered).disabled(available.isEmpty || store.running || session.active)
+                Text("\(available.count) fotos locais disponíveis. A lista usa os downloads; arquivos ainda no cartão precisam ser transferidos primeiro.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if store.running {
+                    HStack { ProgressView(); Text(store.status); Spacer(); Button("Cancelar") { store.cancel() } }
+                } else {
+                    Text(store.status).font(.caption).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Button("Selecionar 24 recentes") { selected = Set(available.prefix(24).map(\.id)) }.disabled(store.running)
-                    Spacer()
-                    Button("Limpar") { selected = [] }.disabled(store.running)
-                }.font(.caption)
-                Button { store.analyze(available.filter { selected.contains($0.id) }) } label: {
-                    Label("Comparar \(selected.count) fotos", systemImage: "chart.bar.xaxis")
-                }.disabled(selected.isEmpty || store.running || session.active)
-                if store.running { HStack { ProgressView(); Text(store.status); Spacer(); Button("Cancelar") { store.cancel() } } }
-                else { Text(store.status).font(.caption).foregroundStyle(.secondary) }
+            }
+            Section("Seleção personalizada") {
+                DisclosureGroup("Escolher arquivos manualmente (até 24)", isExpanded: $manualPickerExpanded) {
+                    Toggle("Somente originais transferidos", isOn: $onlyOriginals).disabled(store.running)
+                    if available.isEmpty { Text("Use a aba Fotos para baixar originais ou JPEGs de visualização. RAW sem prévia pode não ser decodificado pelo iPhone.").font(.caption).foregroundStyle(.secondary) }
+                    ForEach(available) { item in
+                        Button { toggle(item.id) } label: {
+                            HStack {
+                                Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                VStack(alignment: .leading) {
+                                    Text(item.name).foregroundStyle(.primary)
+                                    Text(item.format == .original ? "Original" : "Prévia JPEG").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                        }.disabled(store.running)
+                    }
+                    HStack {
+                        Button("Selecionar 12 recentes") { selected = Set(available.prefix(12).map(\.id)) }.disabled(store.running)
+                        Spacer()
+                        Button("Limpar") { selected = [] }.disabled(store.running)
+                    }.font(.caption)
+                }
+                Button {
+                    store.analyze(available.filter { selected.contains($0.id) })
+                } label: {
+                    Label("Comparar \(selected.count) selecionadas", systemImage: "chart.bar.xaxis")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).disabled(selected.isEmpty || store.running || session.active)
             }
             if !store.frames.isEmpty { results }
             if !store.failures.isEmpty {
@@ -143,6 +166,8 @@ struct BurstReviewView: View {
     }
     private var results: some View {
         Section("Comparação visual") {
+            Text("A primeira foto é a líder apenas pelo critério de ordenação escolhido. Confira olhos, postura e movimento ampliando cada imagem.")
+                .font(.caption).foregroundStyle(.secondary)
             Picker("Ordenar", selection: $sort) { Text("Centro").tag("Centro"); Text("Imagem inteira").tag("Imagem inteira"); Text("Menos brancos saturados").tag("Menos brancos saturados") }
             Toggle("Agrupar por horário EXIF", isOn: $grouping)
             if grouping {

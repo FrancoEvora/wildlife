@@ -179,17 +179,22 @@ struct CameraTransfer: Identifiable, Codable, Sendable {
         else { await browse(path: (folder as NSString).deletingLastPathComponent) }
     }
     func enqueueSelected() { enqueue(paths: selection.sorted()); selection = [] }
-    func enqueue(paths: [String], automatically: Bool = false) {
+    func enqueueOriginal(paths: [String]) {
+        enqueue(paths: paths, automatically: false, preferredFormat: .original)
+    }
+    func enqueue(paths: [String], automatically: Bool = false,
+                 preferredFormat: CameraTransferFormat? = nil) {
         guard let client else { status = CameraAPIError.disconnected.localizedDescription; return }
+        let requestedFormat = preferredFormat ?? transferFormat
         var inserted = 0
         var overLimit = 0
         let pendingIDs = Set(pending)
-        var queuedPaths = Set(transfers.filter { pendingIDs.contains($0.id) && $0.origin == client.base.absoluteString && $0.format == transferFormat }.map(\.path))
+        var queuedPaths = Set(transfers.filter { pendingIDs.contains($0.id) && $0.origin == client.base.absoluteString && $0.format == requestedFormat }.map(\.path))
         for raw in paths {
             guard pending.count < maximumQueue else { overLimit += 1; continue }
             guard let path = cameraContentPath(raw, base: client.base), CameraFile(path: path).isPhoto else { continue }
             guard queuedPaths.insert(path).inserted else { continue }
-            let record = CameraTransfer(path: path, origin: client.base.absoluteString, format: transferFormat, destination: transferDestination)
+            let record = CameraTransfer(path: path, origin: client.base.absoluteString, format: requestedFormat, destination: transferDestination)
             transfers.insert(record, at: 0); pending.append(record.id); inserted += 1
         }
         if inserted > 0 { status = "\(inserted) foto(s) na fila. Transferência após \(Int(quietSeconds)) s sem rajadas." }
@@ -286,12 +291,13 @@ struct CameraTransfer: Identifiable, Codable, Sendable {
         throw lastError
     }
 
-    @discardableResult func enqueue(reference: CameraPhotoReference, allowLegacyCurrentCamera: Bool = false) -> Bool {
+    @discardableResult func enqueue(reference: CameraPhotoReference, allowLegacyCurrentCamera: Bool = false,
+                                   original: Bool = false) -> Bool {
         do {
             let identity = try previewIdentity(reference, allowLegacyCurrentCamera: allowLegacyCurrentCamera)
             guard let base = URL(string: identity.origin) else { throw CameraAPIError.invalidPath }
             configure(base: base)
-            enqueue(paths: [identity.path])
+            enqueue(paths: [identity.path], preferredFormat: original ? .original : nil)
             return true
         } catch { status = error.localizedDescription; return false }
     }

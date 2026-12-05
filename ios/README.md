@@ -185,3 +185,15 @@ Wildlife usa identidade própria e não possui afiliação oficial com a Canon.
 As abas principais são **Sessão**, **Fotos**, **Campo** e **Ferramentas**. Todos os recursos novos estão documentados em [RELEASE-3.0.md](RELEASE-3.0.md). A atualização mantém os arquivos da versão 2.2 e acrescenta apenas campos opcionais aos modelos antigos.
 
 A compilação executa 12 grupos de verificações Swift: captura, câmera/perfis, prévias, diário, orientação, anexos, pixels, gestão/importação de trilhas, astronomia/fotometria, óptica/EXIF, bioacústica e privacidade/relatórios. O build completo usa Xcode 26.3 no runner macOS do GitHub Actions. Verificações com a câmera Canon, GPS real, permissões, clima e fotômetro dependem do aparelho e ambiente do usuário.
+
+
+## Wildlife 3.1 — revisão de usabilidade
+
+- **Trilhas:** ações **Abrir / Renomear / Excluir** sempre visíveis; renomeação em tela própria, exclusão com confirmação. Registros anteriores continuam legíveis.
+- **Cliques na trilha:** número de exposições **estimadas pelas reduções do contador CCAPI** enquanto a gravação GPS estiver ativa. Não é contagem física de pressões no botão. Fotos são arquivos anunciados pela Canon, separados do contador. Trilhas antigas sem medição exibem "não medido".
+- **Identificação → caderno:** no painel Busca Visual, digite ou cole o nome recebido na interface Apple e toque em **Usar identificação no caderno**. A origem da foto e a hipótese são levadas ao formulário. Na análise por Vision, toque em **Usar** ao lado de uma sugestão genérica, ou **Registrar espécie desta imagem**. O painel proprietário da Apple não fornece à aplicação o nome automaticamente; a confirmação da espécie é sempre sua.
+- **Foto original:** prévia e ficha de foto oferecem o botão principal **Baixar ORIGINAL para o iPhone**; a lista da câmera ganhou ação direta por arquivo e seleção de originais independentemente da opção de prévia. Os bytes originais são guardados em Arquivos (e enviados ao Fotos quando você escolheu esse destino e o iOS aceita o formato).
+- **Comparação:** **Comparar as 12 últimas fotos** e **Comparar até 24 fotos recentes**, sem seleção manual. A escolha arquivo a arquivo fica recolhida. A análise é feita sobre cópias locais e não descarta arquivos.
+- **Fotômetro:** selecione assunto e abertura real da lente; a partir de EV100 refletido, o Wildlife sugere velocidade de referência e ISO padronizado, mostra os limites de luz e permite **Revisar estes ajustes na R5**. A revisão lê as capacidades reais da Canon e só prepara valores divulgados pela CCAPI; aplicar continua exigindo confirmação humana.
+
+Os cálculos são estimativas, não substituem exposímetro calibrado ou testes ópticos. A integração de captura, GPS, interface Apple, câmera real e a estabilidade em segundo plano ainda devem ser validadas em campo.

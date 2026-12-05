@@ -346,6 +346,17 @@ private actor FieldJournalStore {
     }
 
     // Called by CameraSession after audio scheduling. No encoding, disk I/O or map rebuild here.
+    /// Counts estimated exposures during an explicitly recorded trail only.
+    /// This is distinct from confirmed file notifications, and does not imply one press per click.
+    func recordEstimatedClicks(_ delta: Int) {
+        guard isReady, isRecording, !isChangingJournal, delta > 0, delta <= 100 else { return }
+        ensureCurrent()
+        let prior = max(0, current?.estimatedClicks ?? 0)
+        current?.estimatedClicks = min(1_000_000_000, prior + delta)
+        current?.updatedAt = Date()
+        schedulePersistence()
+    }
+
     func recordPhoto(path: String, receivedAt: Date = Date(), origin: String? = nil) {
         guard isReady, !isChangingJournal else {
             if pendingPhotos.count < 5_000 { pendingPhotos.append((path, receivedAt, origin)) }
