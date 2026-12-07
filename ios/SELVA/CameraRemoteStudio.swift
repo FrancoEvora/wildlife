@@ -396,9 +396,15 @@ import CoreGraphics
             return true
         }
         guard success else { return nil }
-        return (0..<(width * height)).map { i in
-            let x = i * 4
-            return UInt8((77 * Int(pixels[x]) + 150 * Int(pixels[x + 1]) + 29 * Int(pixels[x + 2])) / 256)
+        var gray = [UInt8](repeating: 0, count: width * height)
+        for index in gray.indices {
+            let offset = index * 4
+            let red = Int(pixels[offset])
+            let green = Int(pixels[offset + 1])
+            let blue = Int(pixels[offset + 2])
+            let weighted = red * 77 + green * 150 + blue * 29
+            gray[index] = UInt8(weighted / 256)
         }
+        return gray
     }
 }
