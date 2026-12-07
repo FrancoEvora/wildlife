@@ -6,7 +6,12 @@ struct GuidedExerciseCard: View {
     @EnvironmentObject var store: TrainingStore
     let index: Int
     @State private var guide = false
-    @State private var recording = false
+    private struct Entry: Identifiable {
+        let exercise: ExerciseRecord
+        let setIndex: Int
+        var id: UUID { exercise.sets[setIndex].id }
+    }
+    @State private var entry: Entry? = nil
     private var exercise: ExerciseRecord? {
         guard let s = store.data.active, s.exercises.indices.contains(index) else { return nil }
         return s.exercises[index]
@@ -26,14 +31,14 @@ struct GuidedExerciseCard: View {
                 Text("Depois da série: \(e.prescription.rest) segundos de descanso.").font(.subheadline).foregroundStyle(.secondary)
                 TimelineView(.periodic(from:.now,by:1)) { context in
                     let resting = (store.data.restUntil ?? .distantPast) > context.date
-                    Button { recording = true } label: {
+                    Button { entry = Entry(exercise:e,setIndex:j) } label: {
                         Text(resting ? "Aguarde o descanso" : "Fiz a série · registrar").font(.headline).frame(maxWidth:.infinity).padding(.vertical,8)
                     }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(resting || e.pain).accessibilityIdentifier("guided-record")
                 }
                 Button("Senti dor · interromper exercício",role:.destructive) { store.data.active?.exercises[index].pain = true; store.save() }.font(.caption)
             }.panel()
             .sheet(isPresented:$guide) { ExerciseGuideView(exercise:e.prescription.exercise) }
-            .sheet(isPresented:$recording) { GuidedSetEntry(exercise:e,setIndex:j) }.id(e.sets[j].id)
+            .sheet(item:$entry) { item in GuidedSetEntry(exercise:item.exercise,setIndex:item.setIndex) }
         }
     }
     @ViewBuilder private func loadInstruction(_ e: ExerciseRecord, _ j: Int) -> some View {
