@@ -1,0 +1,21 @@
+name: Wildlife Swift Core
+on:
+  workflow_dispatch:
+  push:
+    branches: [wildlife-v2]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/swift-core.yml'
+permissions:
+  contents: read
+jobs:
+  pure-swift-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swiftc --version
+      - name: Validate camera control, CCAPI remote and previous Wildlife features
+        working-directory: ios
+        run: bash Scripts/test-core.sh
