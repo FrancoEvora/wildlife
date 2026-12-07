@@ -121,9 +121,7 @@ struct WatchStatusView: View {
                 if let at = pulse.queriedAt { Text("Última consulta: \(at.formatted(date:.abbreviated,time:.standard)). Consulte o horário da medição acima para saber a idade do dado.").font(.caption).foregroundStyle(.secondary) }
             }
             Section("Como receber uma leitura do Watch") {
-                Text("1. Autorize Frequência Cardíaca no pedido do Saúde.
-2. No relógio, abra Frequência Cardíaca para medir, ou use o app Treino da Apple durante a atividade.
-3. Aguarde a medição chegar ao Saúde do iPhone e toque em Atualizar leitura.").accessibilityIdentifier("health-instructions")
+                Text("1. Autorize Frequência Cardíaca no pedido do Saúde.\n2. No relógio, abra Frequência Cardíaca para medir, ou use o app Treino da Apple durante a atividade.\n3. Aguarde a medição chegar ao Saúde do iPhone e toque em Atualizar leitura.").accessibilityIdentifier("health-instructions")
                 Text("Essa consulta funciona sem instalar o Ritmo no relógio. Mostra o último registro disponível no Saúde, com sua origem e horário; não força a sincronização nem garante atualização imediata.").font(.subheadline).foregroundStyle(.secondary)
                 Text("Se não houver dados, confira Frequência Cardíaca no Saúde e as permissões do Ritmo. O Saúde não informa ao app se você negou a leitura. Uma assinatura sem acesso ao HealthKit também pode impedir a consulta.").font(.caption).foregroundStyle(.secondary)
             }
