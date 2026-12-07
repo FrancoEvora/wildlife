@@ -91,11 +91,12 @@ struct PulseValueView: View {
 }
 
 struct PulseCard: View {
+    var settingsID = "pulse-settings"
     @ObservedObject private var pulse = HealthPulse.shared
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
-            HStack { Label("Pulsação",systemImage:"heart.fill").font(.headline).foregroundStyle(.red); Spacer(); NavigationLink("Configurar") { WatchStatusView() }.font(.subheadline).accessibilityIdentifier("pulse-settings") }
+            HStack { Label("Pulsação",systemImage:"heart.fill").font(.headline).foregroundStyle(.red); Spacer(); NavigationLink("Configurar") { WatchStatusView() }.font(.subheadline).accessibilityIdentifier(settingsID) }
             PulseValueView()
             if !pulse.enabled { Button("Ler batimentos do Saúde") { Task { await pulse.authorize() } }.accessibilityIdentifier("pulse-authorize") }
             else { Button(pulse.querying ? "Consultando…" : "Atualizar leitura") { pulse.refresh() }.disabled(pulse.querying).accessibilityIdentifier("pulse-refresh") }

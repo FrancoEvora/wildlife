@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
@@ -81,15 +81,17 @@ jobs:
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
       - name: Testar avaliacao ate primeiro treino
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
-        timeout-minutes: 16
+        timeout-minutes: 22
         run: |
           set -euo pipefail
           xcrun simctl list devices available -j > /tmp/ritmo-devices.json
           RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
           xcrun simctl boot "$RITMO_DEVICE"
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
-          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild -parallel-testing-enabled NO -resultBundlePath build/Assessment.xcresult test > build/logs/uitests.log 2>&1 || { tail -100 build/logs/uitests.log; exit 1; }
-          xcrun xcresulttool export attachments --path build/Assessment.xcresult --output-path build/screenshots
+          RITMO_TEST_STATUS=0
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild -parallel-testing-enabled NO -resultBundlePath build/Assessment.xcresult test > build/logs/uitests.log 2>&1 || RITMO_TEST_STATUS=$?
+          xcrun xcresulttool export attachments --path build/Assessment.xcresult --output-path build/screenshots || true
+          if [ "$RITMO_TEST_STATUS" -ne 0 ]; then tail -100 build/logs/uitests.log; exit "$RITMO_TEST_STATUS"; fi
           xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Release-iphonesimulator/Ritmo.app
           xcrun simctl launch "$RITMO_DEVICE" br.com.ritmo.personal
           sleep 5

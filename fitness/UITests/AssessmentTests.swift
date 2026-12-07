@@ -48,8 +48,9 @@ final class AssessmentTests: XCTestCase {
         app.buttons["Continuar treino"].tap()
         XCTAssertTrue(app.staticTexts["guided-position"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["guided-position"].label.contains("Série 2 de 2"))
-        let settings = app.buttons["pulse-settings"]
+        let settings = app.buttons["workout-pulse-settings"]
         for _ in 0..<6 { if settings.isHittable { break }; app.swipeDown() }
+        XCTAssertTrue(settings.isHittable)
         XCTAssertTrue(app.staticTexts["pulse-empty"].exists)
         XCTAssertFalse(app.staticTexts["pulse-value"].exists)
         settings.tap()

@@ -47,7 +47,7 @@ struct ActiveWorkoutView: View {
                             Text("\(active.completedSets) de \(active.exercises.flatMap(\.sets).count) séries concluídas").foregroundStyle(.secondary)
                             ProgressView(value:Double(active.completedSets),total:Double(max(1,active.exercises.flatMap(\.sets).count)))
                         }
-                        PulseCard()
+                    PulseCard(settingsID:"workout-pulse-settings")
                         if store.data.restUntil != nil { RestCard() }
                         if active.exercises.contains(where:{ $0.pain }) {
                             Label("Há exercício interrompido por dor. Não retome esse movimento sem avaliação.",systemImage:"hand.raised").font(.subheadline).foregroundStyle(.orange)
