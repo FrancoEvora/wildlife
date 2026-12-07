@@ -48,5 +48,15 @@ final class AssessmentTests: XCTestCase {
         app.buttons["Continuar treino"].tap()
         XCTAssertTrue(app.staticTexts["guided-position"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["guided-position"].label.contains("Série 2 de 2"))
+        let settings = app.buttons["pulse-settings"]
+        for _ in 0..<6 { if settings.isHittable { break }; app.swipeDown() }
+        XCTAssertTrue(app.staticTexts["pulse-empty"].exists)
+        XCTAssertFalse(app.staticTexts["pulse-value"].exists)
+        settings.tap()
+        XCTAssertTrue(app.buttons["health-authorize"].waitForExistence(timeout:10))
+        for _ in 0..<3 { if app.staticTexts["health-instructions"].exists { break }; app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["health-instructions"].exists)
+        let pulse = XCTAttachment(screenshot:app.screenshot()); pulse.name = "Pulsação pelo Saúde sem aplicativo no Watch"; pulse.lifetime = .keepAlways; add(pulse)
+
     }
 }

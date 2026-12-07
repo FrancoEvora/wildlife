@@ -20,9 +20,15 @@ jobs:
         working-directory: fitness
     steps:
       - uses: actions/checkout@v4
+      - name: Iniciar simulador
+        run: |
+          xcrun simctl list devices available -j > /tmp/ritmo-devices.json
+          RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
+          echo "$RITMO_DEVICE" > /tmp/ritmo-device-id
+          xcrun simctl boot "$RITMO_DEVICE"
       - name: Testar regras e persistencia
         run: |
-          swiftc Shared/WatchWire.swift Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests
+          swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Tests/main.swift -o /tmp/ritmo-tests
           /tmp/ritmo-tests
       - name: Gerar projeto
         run: |
@@ -54,11 +60,11 @@ jobs:
           print('IPA: iPhone, companion Watch e imagens compiladas presentes.')
           PYVERIFY
           cd build/ipa
-          /usr/bin/zip -qr ../Ritmo-1.2.ipa Payload
+          /usr/bin/zip -qr ../Ritmo-1.3.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: Ritmo-iPhone
-          path: fitness/build/Ritmo-1.2.ipa
+          path: fitness/build/Ritmo-1.3.ipa
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -75,9 +81,7 @@ jobs:
         timeout-minutes: 16
         run: |
           set -euo pipefail
-          xcrun simctl list devices available -j > /tmp/ritmo-devices.json
-          RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
-          xcrun simctl boot "$RITMO_DEVICE"
+          RITMO_DEVICE=$(cat /tmp/ritmo-device-id)
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild -parallel-testing-enabled NO -resultBundlePath build/Assessment.xcresult test > build/logs/uitests.log 2>&1 || { tail -100 build/logs/uitests.log; exit 1; }
           xcrun xcresulttool export attachments --path build/Assessment.xcresult --output-path build/screenshots

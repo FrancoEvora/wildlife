@@ -21,7 +21,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>A Arisa consulta os treinos que você autorizar no Saúde para mostrar o histórico registrado pelo Apple Watch.</string>
+	<string>O Ritmo lê sua frequência cardíaca e os treinos autorizados no Apple Saúde para mostrar as medições sincronizadas pelo Watch, com origem e horário.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>O Ritmo usa a integração com o Apple Watch para acompanhar os treinos que você iniciar.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -44,7 +44,7 @@ import HealthKit
         guard HKHealthStore.isHealthDataAvailable() else { healthMessage = "Saúde indisponível neste aparelho."; return }
         do {
             try await health.requestAuthorization(toShare:[],read:[HKObjectType.workoutType()])
-            healthMessage = "Consulta autorizada conforme suas escolhas no Saúde. A ausência de dados também pode significar acesso não concedido."
+            healthMessage = "Consulta solicitada conforme suas escolhas no Saúde. A ausência de dados também pode significar acesso não concedido."
             refreshHealth()
         } catch { healthMessage = "Não foi possível acessar o Saúde: \(error.localizedDescription). Verifique as permissões e a assinatura do aplicativo." }
     }
@@ -103,40 +103,44 @@ import HealthKit
     }
 }
 
-struct WatchLiveCard: View {
-    @ObservedObject private var bridge = WatchBridge.shared
-    var body: some View {
-        VStack(alignment:.leading,spacing:10) {
-            HStack { Label("Apple Watch",systemImage:"applewatch").font(.headline); Spacer(); NavigationLink("Conectar") { WatchStatusView() }.font(.subheadline) }
-            if let hr = bridge.heartRate {
-                HStack { Label("\(Int(hr)) bpm",systemImage:"heart.fill").foregroundStyle(.red); if let energy = bridge.energy { Spacer(); Text("~\(Int(energy)) kcal").foregroundStyle(.secondary) } }.font(.title3.bold())
-                if let at = bridge.metricsAt { Text("Última leitura: \(at.formatted(date:.omitted,time:.standard)) · calorias estimadas pelo Watch").font(.caption).foregroundStyle(.secondary) }
-            } else { Text(bridge.status).font(.subheadline).foregroundStyle(.secondary) }
-            Text("Seu treino funciona no iPhone mesmo sem o Watch.").font(.caption).foregroundStyle(.secondary)
-            if bridge.syncIssue != nil { Text("Sincronização pendente · confira em Conectar.").font(.caption).foregroundStyle(.secondary) }
-        }.panel()
-    }
-}
-
 struct WatchStatusView: View {
     @ObservedObject private var bridge = WatchBridge.shared
+    @ObservedObject private var pulse = HealthPulse.shared
     @EnvironmentObject var store: TrainingStore
     var body: some View {
         Form {
-            Section("Apple Watch Ultra") {
+            Section("Pulsação no iPhone") {
+                PulseValueView()
+                Button("Autorizar leitura de batimentos") { Task { await pulse.authorize() } }.accessibilityIdentifier("health-authorize")
+                if pulse.enabled {
+                    Button(pulse.querying ? "Consultando…" : "Atualizar leitura") { pulse.refresh() }.disabled(pulse.querying)
+                    Button("Pausar consulta no Ritmo") { pulse.disable() }
+                }
+                Text(pulse.message).font(.subheadline).foregroundStyle(.secondary)
+                if let issue = pulse.issue { Text(issue).font(.caption).foregroundStyle(.orange) }
+                if let at = pulse.queriedAt { Text("Última consulta: \(at.formatted(date:.abbreviated,time:.standard)). Consulte o horário da medição acima para saber a idade do dado.").font(.caption).foregroundStyle(.secondary) }
+            }
+            Section("Como receber uma leitura do Watch") {
+                Text("1. Autorize Frequência Cardíaca no pedido do Saúde.
+2. No relógio, abra Frequência Cardíaca para medir, ou use o app Treino da Apple durante a atividade.
+3. Aguarde a medição chegar ao Saúde do iPhone e toque em Atualizar leitura.").accessibilityIdentifier("health-instructions")
+                Text("Essa consulta funciona sem instalar o Ritmo no relógio. Mostra o último registro disponível no Saúde, com sua origem e horário; não força a sincronização nem garante atualização imediata.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Se não houver dados, confira Frequência Cardíaca no Saúde e as permissões do Ritmo. O Saúde não informa ao app se você negou a leitura. Uma assinatura sem acesso ao HealthKit também pode impedir a consulta.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Transmissão ao vivo · opcional") {
                 Label(bridge.status,systemImage:"applewatch")
                 if let issue = bridge.syncIssue { Text(issue).font(.caption).foregroundStyle(.secondary) }
-                Text("Inicie a ficha no iPhone e abra o Ritmo no Watch. No relógio você pode registrar séries, acompanhar o descanso e iniciar a coleta de frequência cardíaca.").font(.subheadline)
-                Button("Atualizar conexão") { bridge.refreshStatus(); bridge.publish(store.data) }
+                Text("Para transmitir ao vivo, instale e abra o Ritmo no Watch, inicie a ficha no iPhone e toque em Iniciar no Saúde no relógio. A instalação no Watch depende da assinatura utilizada.").font(.subheadline)
+                Button("Atualizar conexão com o Ritmo no Watch") { bridge.refreshStatus(); bridge.publish(store.data) }
                 Button("Abrir Ritmo no Watch") { bridge.openWatch() }.disabled(store.data.active == nil)
             }
-            Section("Apple Saúde") {
+            Section("Histórico de treinos do Saúde") {
                 Button("Autorizar consulta de treinos") { Task { await bridge.connectHealth() } }
                 Text(bridge.healthMessage).font(.subheadline).foregroundStyle(.secondary)
                 ForEach(bridge.healthWorkouts,id:\.uuid) { workout in VStack(alignment:.leading,spacing:4) { Text(workout.startDate,style:.date); Text("\(Int(workout.duration/60)) minutos · \(workout.sourceRevision.source.name)").font(.subheadline).foregroundStyle(.secondary) } }
             }
-            Section { Text("Os batimentos são medidos pelo relógio. As calorias exibidas são estimativas do Apple Watch, não metas de gasto. As séries exigem conexão com o iPhone; o treino no Saúde pode ser finalizado no relógio mesmo sem conexão.") }
-            Section { Text("O aplicativo do Watch e o acesso ao Saúde precisam de uma assinatura que preserve as permissões HealthKit. Compilar o IPA não configura essa assinatura. Confira o app Watch após instalar.").font(.subheadline).foregroundStyle(.secondary) }
-        }.navigationTitle("Apple Watch e Saúde").task { bridge.refreshStatus() }
+            Section { Text("A pulsação é informativa. O Ritmo não usa um valor isolado ou desatualizado para aumentar sua carga. As leituras consultadas ficam na memória do app e não são enviadas a serviços externos.").font(.caption).foregroundStyle(.secondary) }
+        }.navigationTitle("Batimentos e Saúde").navigationBarTitleDisplayMode(.inline)
+        .task { bridge.refreshStatus(); pulse.refresh() }
     }
 }

@@ -33,7 +33,7 @@ struct RootView: View {
         .task { WatchBridge.shared.attach(store); onboarding = !store.data.profile.assessmentComplete && !store.readFailed }
         .sheet(isPresented:$onboarding) { ProfileView(initial:store.data.profile).interactiveDismissDisabled(!store.data.profile.ready) }
         .alert("Seus registros",isPresented:Binding(get:{ store.error != nil },set:{ if !$0 { store.error = nil } })) { Button("Entendi") { store.error = nil } } message: { Text(store.error ?? "") }
-        .onChange(of:phase) { _,new in if new != .active { store.save() } }
+        .onChange(of:phase) { _,new in if new != .active { store.save(); HealthPulse.shared.pause() } else { HealthPulse.shared.refresh() } }
     }
 }
 struct AdviceCard: View {
@@ -82,6 +82,7 @@ struct TodayView: View {
                 } else {
                     VStack(alignment:.leading,spacing:10) { Text("Sua ficha começa aqui").font(.title2.bold()); Text("Complete sua avaliação ou cadastre uma ficha na aba Ficha.").foregroundStyle(.secondary); Button("Abrir avaliação") { profile = true } }.panel()
                 }
+                PulseCard()
                 VStack(alignment:.leading,spacing:12) {
                     Label("Antes de começar",systemImage:"figure.walk").font(.headline)
                     Text("Reserve alguns minutos para aquecer. Faça séries leves de preparação nos primeiros exercícios. Elas não entram como séries de trabalho.").foregroundStyle(.secondary)

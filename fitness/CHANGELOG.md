@@ -1,3 +1,14 @@
+# Ritmo 1.3
+
+- Consulta de frequência cardíaca pelo HealthKit no iPhone, sem depender do app Ritmo no Watch.
+- Solicitação explícita de leitura; sem gravar dados cardíacos no Saúde ou em backups do Ritmo.
+- Cartão de pulsação na tela Hoje e no treino, com origem e horário da medição.
+- Dados sincronizados nunca aparecem como transmissão ao vivo; medições com mais de 60 segundos recebem aviso de desatualização (regra de apresentação, não limite clínico).
+- Transmissão direta do Ritmo no Watch tem prioridade enquanto recente; após 30 segundos sem transmissão o app retorna ao Saúde ou informa ausência de leitura.
+- Consulta a cada 15 segundos enquanto a tela estiver ativa, atualização manual e opção de pausar a consulta.
+- Permissão negada ou ausência de dados não gera zero bpm; erros de assinatura/HealthKit recebem orientação.
+- Mantidos ficha, histórico e sessão ativa. Testes de dados recentes, antigos, inválidos e ausência de acesso/dados na interface.
+
 # Ritmo 1.2
 
 - Treino guiado com exercício atual, imagem, instruções, série e meta de repetições visíveis.
