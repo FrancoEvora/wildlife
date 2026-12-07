@@ -197,3 +197,10 @@ A compilação executa 12 grupos de verificações Swift: captura, câmera/perfi
 - **Fotômetro:** selecione assunto e abertura real da lente; a partir de EV100 refletido, o Wildlife sugere velocidade de referência e ISO padronizado, mostra os limites de luz e permite **Revisar estes ajustes na R5**. A revisão lê as capacidades reais da Canon e só prepara valores divulgados pela CCAPI; aplicar continua exigindo confirmação humana.
 
 Os cálculos são estimativas, não substituem exposímetro calibrado ou testes ópticos. A integração de captura, GPS, interface Apple, câmera real e a estabilidade em segundo plano ainda devem ser validadas em campo.
+
+
+## Wildlife 4.0 — controles remotos Canon R5
+
+Nova central em **Ferramentas → Controle remoto R5**, com Live View JPEG, disparo, AF, deslocamento de foco, vídeo, intervalômetro, detector simples de movimento e HDR de três exposições. Inclui ajustes avançados adicionais na tela de controles e editor de qualidade RAW/JPEG quando a estrutura de opções é anunciada pela Canon.
+
+O monitoramento sonoro deve ser pausado antes do controle remoto para preservar a latência do obturador. As ações são condicionadas aos métodos e URLs anunciados pela R5 e não dispensam testes físicos. Consulte [RELEASE-4.0.md](RELEASE-4.0.md) para o manual, limitações e validações.

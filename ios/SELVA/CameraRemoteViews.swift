@@ -131,6 +131,12 @@ struct CameraRemoteView: View {
                 }.buttonStyle(.borderedProminent).tint(remote.isRecording ? .orange : .red)
                     .disabled(!remote.canRecord || remote.busy || session.active || remote.intervalRunning)
                 Text(remote.recordingState).font(.caption).foregroundStyle(.secondary)
+                if remote.canRecord && !remote.isRecording {
+                    Button(role: .destructive) {
+                        Task { await remote.record(false) }
+                    } label: { Label("Solicitar PARADA do vídeo (se estado incerto)", systemImage: "stop.circle") }
+                        .disabled(remote.busy || session.active || remote.intervalRunning)
+                }
                 LabeledContent("Temperatura/status", value: remote.temperature)
                 Button("Consultar estado da câmera") { Task { await remote.refreshReadOnlyStatus() } }
                     .disabled(!remote.connected || remote.busy)
@@ -153,12 +159,16 @@ struct CameraRemoteView: View {
                         Button("Parar", role: .destructive) { remote.stopAutomation() }
                     }.font(.caption)
                 } else {
+                    if !plan.isValid {
+                        Text("A duração ultrapassa 8 horas. Reduza a quantidade ou o intervalo.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                     Button {
                         remote.startInterval(plan: plan)
                     } label: {
                         Label("Iniciar captura programada", systemImage: "clock.arrow.circlepath")
                             .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).disabled(!remote.canShoot || remote.busy || remote.liveActive || remote.isRecording || session.active)
+                    }.buttonStyle(.borderedProminent).disabled(!plan.isValid || !remote.canShoot || remote.busy || remote.liveActive || remote.isRecording || session.active)
                 }
                 Text("Intervalômetro em primeiro plano, sem fila de disparos acumulados após atraso. A câmera mantém seu próprio tempo de exposição. Para longa exposição, amplie o intervalo.")
                     .font(.caption).foregroundStyle(.secondary)

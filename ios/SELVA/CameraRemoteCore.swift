@@ -55,7 +55,17 @@ struct CameraRemoteRoutes: Sendable {
         return endpoint("/shooting/control/moviemode", method: .get, sameVersion: v)
     }
 
-    var liveStart: CameraRemoteEndpoint? { endpoint("/shooting/liveview", method: .post) }
+    // Prefer the newest complete start/frame contract rather than the
+    // highest POST version in isolation (which might have no JPEG endpoint).
+    var liveStart: CameraRemoteEndpoint? {
+        let candidates = announced.filter { $0.post && $0.path.hasSuffix("/shooting/liveview") }
+            .compactMap { entry -> (Int, CameraRemoteEndpoint)? in
+                guard let version = version(entry.path),
+                      endpoint("/shooting/liveview/flip", method: .get, sameVersion: version) != nil else { return nil }
+                return (version, CameraRemoteEndpoint(path: entry.path, method: .post))
+            }
+        return candidates.max(by: { $0.0 < $1.0 })?.1
+    }
     var liveFrame: CameraRemoteEndpoint? {
         guard let start = liveStart, let v = versionOf(start) else { return nil }
         return endpoint("/shooting/liveview/flip", method: .get, sameVersion: v)

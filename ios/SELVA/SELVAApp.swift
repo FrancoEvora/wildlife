@@ -111,6 +111,11 @@ struct Dashboard: View {
                         }
                     }
                     panel {
+                        NavigationLink { CameraRemoteView() } label: {
+                            Label("Controle remoto da R5", systemImage: "camera.shutter.button.fill")
+                        }
+                        Text("Live View, disparo, foco, vídeo e timelapse — após pausar o monitor sonoro.")
+                            .font(.caption).foregroundStyle(.secondary)
                         NavigationLink { FieldJournalView().navigationTitle("Campo") } label: {
                             Label("Trilhas, fotos no mapa e ocorrências", systemImage: "map")
                         }

@@ -73,6 +73,10 @@ import CoreGraphics
 
     func connect(address: String) async {
         guard !busy, !intervalRunning else { return }
+        guard !isRecording else {
+            status = "Confirme a parada do vídeo antes de reconectar; a câmera pode continuar gravando."
+            return
+        }
         guard !CameraSession.shared.active else {
             status = "Pause a sessão sonora antes de conectar a central remota."; return
         }
@@ -291,11 +295,15 @@ import CoreGraphics
         activeLiveRoute = nil
         do {
             guard let stop else { throw CameraAPIError.unavailable("Não há operação anunciada para parar o Live View.") }
-            if stop.method == .delete {
-                _ = try await transport.json(stop.path, method: "DELETE")
-            } else {
-                _ = try await transport.json(stop.path, method: "POST", body: CameraRemotePayload.liveStop)
+            // An independent task must perform stop even if pollLive cancels itself.
+            let command = Task.detached(priority: .userInitiated) {
+                if stop.method == .delete {
+                    _ = try await transport.json(stop.path, method: "DELETE")
+                } else {
+                    _ = try await transport.json(stop.path, method: "POST", body: CameraRemotePayload.liveStop)
+                }
             }
+            try await command.value
             status = "Live View encerrado na câmera."
         } catch { status = "Verifique a câmera: não consegui confirmar a parada do Live View. \(error.localizedDescription)" }
     }
