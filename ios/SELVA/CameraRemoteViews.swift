@@ -17,7 +17,7 @@ struct CameraRemoteView: View {
             Section {
                 Label(remote.connected ? "R5 conectada" : "Central remota desconectada",
                       systemImage: remote.connected ? "checkmark.circle.fill" : "wifi")
-                    .font(.headline).foregroundStyle(remote.connected ? .green : .secondary)
+                    .font(.headline).foregroundStyle(remote.connected ? Color.green : Color.secondary)
                 Text(remote.status).font(.subheadline)
                 if session.active {
                     Label("Pause primeiro o monitor de obturador na aba Sessão. A central remota usa a mesma conexão Wi-Fi.",
@@ -149,7 +149,7 @@ struct CameraRemoteView: View {
                 Stepper("Intervalo: \(Int(intervalSeconds)) segundos", value: $intervalSeconds, in: 2...3600, step: intervalSeconds < 30 ? 1 : 10)
                 Toggle("Acionar AF em cada foto", isOn: $intervalAutofocus)
                 let plan = IntervalCapturePlan(count: intervalCount, intervalSeconds: intervalSeconds, autofocus: intervalAutofocus)
-                Text("Duração programada: " + Duration.seconds(plan.scheduledDuration).formatted(.time(pattern: .hourMinuteSecond)))
+                Text("Duração programada: " + String(format: "%.0f min", plan.scheduledDuration / 60))
                     .font(.caption).foregroundStyle(.secondary)
                 if remote.intervalRunning {
                     ProgressView(value: Double(remote.intervalDone), total: Double(max(1, remote.intervalTarget)))
@@ -207,7 +207,7 @@ struct CameraRemoteView: View {
                         Spacer()
                         Label(item.1 ? "Anunciado" : "Não anunciado",
                               systemImage: item.1 ? "checkmark.circle" : "minus.circle")
-                            .foregroundStyle(item.1 ? .green : .secondary)
+                            .foregroundStyle(item.1 ? Color.green : Color.secondary)
                             .font(.caption)
                     }
                 }
@@ -270,7 +270,7 @@ private struct RemoteLiveGrid: View {
     var body: some View {
         GeometryReader { proxy in
             Path { path in
-                for step in [1.0 / 3, 2.0 / 3] {
+                for step in [CGFloat(1.0 / 3), CGFloat(2.0 / 3)] {
                     let x = proxy.size.width * step, y = proxy.size.height * step
                     path.move(to: CGPoint(x: x, y: 0))
                     path.addLine(to: CGPoint(x: x, y: proxy.size.height))

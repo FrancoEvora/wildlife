@@ -113,11 +113,12 @@ import CoreGraphics
     }
 
     func refreshReadOnlyStatus() async {
-        guard let (client, routes, token) = try? requireReady() else { return }
+        guard let ready = try? requireReady() else { return }
+        let (client, routes, token) = ready
         if let endpoint = routes.temperature {
             if let json = try? await client.json(endpoint.path), token == connectionID {
                 let raw = (json["warning"] ?? json["status"] ?? json["temperature"] ?? json["value"])
-                temperature = raw.map { String(describing: $0).prefix(120) }.map(String.init) ?? "Resposta sem valor legível"
+                temperature = raw.map { String(String(describing: $0).prefix(120)) } ?? "Resposta sem valor legível"
             }
         }
         if let endpoint = routes.movieModeStatus, let json = try? await client.json(endpoint.path), token == connectionID {
