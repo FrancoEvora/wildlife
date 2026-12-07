@@ -8,7 +8,7 @@ on:
       run_tests:
         description: Executar testes e simulador
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -25,15 +25,8 @@ jobs:
         working-directory: fitness
     steps:
       - uses: actions/checkout@v4
-      - name: Iniciar simulador
-        if: ${{ inputs.run_tests == true }}
-        run: |
-          xcrun simctl list devices available -j > /tmp/ritmo-devices.json
-          RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
-          echo "$RITMO_DEVICE" > /tmp/ritmo-device-id
-          xcrun simctl boot "$RITMO_DEVICE"
       - name: Testar regras e persistencia
-        if: ${{ inputs.run_tests == true }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
         run: |
           swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Tests/main.swift -o /tmp/ritmo-tests
           /tmp/ritmo-tests
@@ -80,17 +73,19 @@ jobs:
             fitness/build/Ritmo-exercicios.png
             fitness/build/Ritmo-icon.png
       - name: Compilar para simulador
-        if: ${{ inputs.run_tests == true }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
         timeout-minutes: 8
         run: |
           set -euo pipefail
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
       - name: Testar avaliacao ate primeiro treino
-        if: ${{ inputs.run_tests == true }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
         timeout-minutes: 16
         run: |
           set -euo pipefail
-          RITMO_DEVICE=$(cat /tmp/ritmo-device-id)
+          xcrun simctl list devices available -j > /tmp/ritmo-devices.json
+          RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
+          xcrun simctl boot "$RITMO_DEVICE"
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild -parallel-testing-enabled NO -resultBundlePath build/Assessment.xcresult test > build/logs/uitests.log 2>&1 || { tail -100 build/logs/uitests.log; exit 1; }
           xcrun xcresulttool export attachments --path build/Assessment.xcresult --output-path build/screenshots

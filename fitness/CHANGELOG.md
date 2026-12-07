@@ -1,6 +1,6 @@
 # Ritmo 1.3
 
-Entrega compilada sem executar testes, por solicitação do usuário. Os testes permanecem no projeto para execução manual.
+Fluxo padrão de validação: testes de regras, compilação iPhone/Watch e teste de interface no simulador.
 
 - Consulta de frequência cardíaca pelo HealthKit no iPhone, sem depender do app Ritmo no Watch.
 - Solicitação explícita de leitura; sem gravar dados cardíacos no Saúde ou em backups do Ritmo.
