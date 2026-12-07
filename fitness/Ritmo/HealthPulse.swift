@@ -75,7 +75,7 @@ struct PulseValueView: View {
                 VStack(alignment:.leading,spacing:6) {
                     Text("\(Int(reading.bpm.rounded())) bpm").font(.system(size:34,weight:.bold,design:.rounded)).accessibilityIdentifier("pulse-value")
                     Text(reading.status(at:context.date)).font(.subheadline.bold()).foregroundStyle(reading.isLive(at:context.date) ? Style.green : .secondary).accessibilityIdentifier("pulse-status")
-                    Text("\(reading.origin == .health ? "Medição" : "Recebido"): \(reading.date.formatted(date:.abbreviated,time:.standard))").font(.caption).foregroundStyle(.secondary)
+                    Text("Medição: \(reading.date.formatted(date:.abbreviated,time:.standard))").font(.caption).foregroundStyle(.secondary)
                     Text("Origem: \(reading.source)").font(.caption).foregroundStyle(.secondary)
                     if reading.origin == .health { Text("Registro sincronizado · não é transmissão ao vivo.").font(.caption).foregroundStyle(.secondary) }
                 }

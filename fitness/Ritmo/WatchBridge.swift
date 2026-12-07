@@ -88,7 +88,7 @@ import HealthKit
         let hr = message["heartRate"] as? Double
         let kcal = message["energy"] as? Double
         if store.data.active?.id == uuid {
-            if let hr,hr > 0,hr < 300 { heartRate = hr; metricsAt = Date() }
+            if let reading = PulseReading.fromWatch(bpm:hr,timestamp:message["heartRateAt"] as? Double,now:Date()) { heartRate = reading.bpm; metricsAt = reading.date }
             if let kcal,kcal >= 0,kcal < 10000 { energy = kcal }
         }
         guard message["savedWorkout"] as? Bool == true else { return }

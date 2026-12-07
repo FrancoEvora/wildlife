@@ -14,6 +14,11 @@ struct PulseReading: Equatable {
         if origin == .live { return isLive(at:now) ? "Ao vivo · recebido do Watch" : "Transmissão interrompida" }
         return age(at:now) <= 60 ? "Leitura recente do Saúde" : "Leitura anterior · desatualizada"
     }
+    static func fromWatch(bpm: Double?, timestamp: Double?, now: Date) -> PulseReading? {
+        guard let bpm, let timestamp, timestamp.isFinite else { return nil }
+        let reading = PulseReading(bpm:bpm,date:Date(timeIntervalSince1970:timestamp),source:"Ritmo no Apple Watch",origin:.live)
+        return reading.usable(at:now) ? reading : nil
+    }
     static func displayed(live: PulseReading?, health: PulseReading?, now: Date) -> PulseReading? {
         if let live, live.isLive(at:now) { return live }
         // Health data must never inherit the live label, even when just synchronized.

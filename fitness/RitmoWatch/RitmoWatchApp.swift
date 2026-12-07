@@ -17,6 +17,7 @@ import HealthKit
     @Published var pendingSave = false
     private var collectionEnded = false
     @Published var heartRate: Double? = nil
+    private var heartRateAt: Date? = nil
     @Published var calories: Double? = nil
     @Published var message = "Abra a ficha no iPhone."
     private let health = HKHealthStore()
@@ -56,7 +57,7 @@ import HealthKit
             let configuration = HKWorkoutConfiguration(); configuration.activityType = .traditionalStrengthTraining; configuration.locationType = .indoor
             let s = try HKWorkoutSession(healthStore:health,configuration:configuration)
             workoutSessionID = id; try id.uuidString.write(to:idURL,atomically:true,encoding:.utf8)
-            bind(s); collectionEnded = false; heartRate = nil; calories = nil
+            bind(s); collectionEnded = false; heartRate = nil; heartRateAt = nil; calories = nil
             let start = Date(); s.startActivity(with:start)
             try await builder!.beginCollection(at:start)
             running = true; message = "Treino em andamento no Saúde."
@@ -110,12 +111,12 @@ import HealthKit
         Task { @MainActor in
             for type in collectedTypes {
                 guard let quantity = type as? HKQuantityType, let statistics = workoutBuilder.statistics(for:quantity) else { continue }
-                if quantity.identifier == HKQuantityTypeIdentifier.heartRate.rawValue { self.heartRate = statistics.mostRecentQuantity()?.doubleValue(for:HKUnit.count().unitDivided(by:.minute())) }
+                if quantity.identifier == HKQuantityTypeIdentifier.heartRate.rawValue { self.heartRate = statistics.mostRecentQuantity()?.doubleValue(for:HKUnit.count().unitDivided(by:.minute())); self.heartRateAt = statistics.mostRecentQuantityDateInterval()?.end }
                 if quantity.identifier == HKQuantityTypeIdentifier.activeEnergyBurned.rawValue { self.calories = statistics.sumQuantity()?.doubleValue(for:.kilocalorie()) }
             }
             guard WCSession.default.isReachable, let id = self.workoutSessionID else { return }
             var metrics: [String:Any] = ["sessionID":id.uuidString]
-            if let hr = self.heartRate { metrics["heartRate"] = hr }
+            if let hr = self.heartRate, let at = self.heartRateAt { metrics["heartRate"] = hr; metrics["heartRateAt"] = at.timeIntervalSince1970 }
             if let kcal = self.calories { metrics["energy"] = kcal }
             WCSession.default.sendMessage(metrics,replyHandler:{ _ in },errorHandler:{ _ in })
         }

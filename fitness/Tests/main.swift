@@ -139,4 +139,7 @@ check(PulseReading.displayed(live:nil,health:futurePulse,now:pulseNow) == nil,"m
 check(PulseReading.displayed(live:nil,health:healthOld,now:pulseNow)?.date == healthOld.date,"atualizar consulta preserva o horário original da medição")
 check(PulseReading.displayed(live:nil,health:healthFresh,now:pulseNow)?.source == "Apple Watch","origem do registro preservada")
 check(!PulseReading(bpm:Double.nan,date:pulseNow,source:"Saúde",origin:.health).valid,"valor não finito é rejeitado")
+check(PulseReading.fromWatch(bpm:100,timestamp:nil,now:pulseNow) == nil,"transmissão sem horário de medição não finge dado ao vivo")
+let delayed = PulseReading.fromWatch(bpm:100,timestamp:pulseNow.addingTimeInterval(-120).timeIntervalSince1970,now:pulseNow)
+check(delayed != nil && !delayed!.isLive(at:pulseNow),"reenvio de amostra antiga não renova sua validade")
 print("\(checks) verificações passaram.")
