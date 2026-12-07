@@ -19,7 +19,7 @@ final class AssessmentTests: XCTestCase {
         tap("restriction-no")
         tap("alarm-no")
         tap("assessment-next")
-        XCTAssertTrue(app.staticTexts["assessment-ready"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.descendants(matching:.any)["assessment-ready"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["A · Corpo inteiro"].exists)
         let plan = XCTAttachment(screenshot:app.screenshot()); plan.name = "Ficha pronta pela Arisa"; plan.lifetime = .keepAlways; add(plan)
         tap("assessment-start")

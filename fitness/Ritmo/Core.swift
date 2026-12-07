@@ -12,7 +12,7 @@ struct Profile: Codable, Equatable {
     var ready = false
     var screeningAlarm: String? = nil
     var assessmentComplete: Bool {
-        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
+        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Começando ou retornando","Treino com regularidade"].contains(experience) && ["Academia completa","Halteres e banco"].contains(equipment) && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
     }
     var eligible: Bool { ready && assessmentComplete && restriction == "Não" && screeningAlarm == "Não" }
     var weeklyOutline: String {
