@@ -30,7 +30,7 @@ struct RootView: View {
             NavigationStack { TrainerView() }.tabItem { Label("Arisa",systemImage:"bubble.left.and.text.bubble.right") }
             NavigationStack { SettingsView() }.tabItem { Label("Ajustes",systemImage:"slider.horizontal.3") }
         }
-        .task { WatchBridge.shared.attach(store); onboarding = !store.data.profile.ready && !store.readFailed }
+        .task { WatchBridge.shared.attach(store); onboarding = !store.data.profile.assessmentComplete && !store.readFailed }
         .sheet(isPresented:$onboarding) { ProfileView(initial:store.data.profile).interactiveDismissDisabled(!store.data.profile.ready) }
         .alert("Seus registros",isPresented:Binding(get:{ store.error != nil },set:{ if !$0 { store.error = nil } })) { Button("Entendi") { store.error = nil } } message: { Text(store.error ?? "") }
         .onChange(of:phase) { _,new in if new != .active { store.save() } }
@@ -45,51 +45,6 @@ struct AdviceCard: View {
             if let kg = advice.suggested { Text("\(advice.kind == "increase" ? "Sugestão para avaliar" : "Última referência"): \(number(kg)) kg").font(.subheadline.bold()) }
         }.panel()
     }
-}
-struct ProfileView: View {
-    @EnvironmentObject var store: TrainingStore
-    @Environment(\.dismiss) var dismiss
-    @State var profile: Profile
-    @State private var confirm = false
-    init(initial: Profile) { _profile = State(initialValue:initial) }
-    private var valid: Bool { !profile.name.trimmingCharacters(in:.whitespaces).isEmpty && (18...100).contains(profile.age) && profile.restriction != "Não informado" }
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    VStack(alignment:.leading,spacing:12) {
-                        Image(systemName:"figure.strengthtraining.traditional").font(.system(size:46)).foregroundStyle(Style.green)
-                        Text("Seu treino.\nSeu ritmo.").font(.largeTitle.bold())
-                        Text("Ganhar massa muscular e reduzir gordura, com uma ficha que acompanha sua evolução.").foregroundStyle(.secondary)
-                    }.padding(.vertical,14)
-                }
-                Section("Sobre você") {
-                    TextField("Como quer ser chamado?",text:$profile.name).textContentType(.givenName)
-                    HStack { Text("Idade"); Spacer(); TextField("Anos",value:$profile.age,format:.number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    Picker("Experiência",selection:$profile.experience) { Text("Começando ou retornando").tag("Começando ou retornando"); Text("Treino com regularidade").tag("Treino com regularidade") }
-                }
-                Section("Sua rotina") {
-                    Picker("Dias por semana",selection:$profile.days) { ForEach(2...4,id:\.self) { Text("\($0) dias").tag($0) } }
-                    Picker("Tempo disponível",selection:$profile.minutes) { ForEach([30,45,60],id:\.self) { Text("\($0) minutos").tag($0) } }
-                    Picker("Equipamentos",selection:$profile.equipment) { Text("Academia completa").tag("Academia completa"); Text("Halteres e banco").tag("Halteres e banco") }
-                }
-                Section {
-                    Picker("Dor, lesão ou restrição médica?",selection:$profile.restriction) { ForEach(["Não informado","Não","Sim"],id:\.self) { Text($0).tag($0) } }
-                    if profile.restriction == "Sim" { TextField("O que precisa ser considerado?",text:$profile.restrictionNotes,axis:.vertical); Text("O modo automático ficará suspenso. Você poderá cadastrar e acompanhar uma ficha definida com um profissional.").foregroundStyle(.orange) }
-                } footer: { Text("Indicado para adultos. O aplicativo não avalia sua execução presencialmente nem faz diagnóstico. Informe também condições que limitem o exercício.") }
-                Section {
-                    Button(store.data.profile.ready ? "Atualizar avaliação e gerar nova ficha" : "Criar minha ficha") {
-                        if store.data.profile.ready { confirm = true } else { apply() }
-                    }.font(.headline).disabled(!valid || store.data.active != nil || store.readFailed)
-                    if store.data.active != nil { Text("Conclua o treino em andamento antes de alterar o perfil.").foregroundStyle(.secondary) }
-                } footer: { Text("A ficha gerada é uma proposta inicial para revisão com um profissional. Para reduzir gordura, treino, alimentação e recuperação precisam caminhar juntos; o app não promete um resultado ou prazo.") }
-            }
-            .navigationTitle("Avaliação inicial").navigationBarTitleDisplayMode(.inline)
-            .toolbar { if store.data.profile.ready { ToolbarItem(placement:.cancellationAction) { Button("Cancelar") { dismiss() } } } }
-            .confirmationDialog("Substituir a ficha atual?",isPresented:$confirm,titleVisibility:.visible) { Button("Gerar nova ficha",role:.destructive) { apply() } } message: { Text("Suas edições na ficha serão substituídas. O histórico dos treinos será preservado.") }
-        }
-    }
-    private func apply() { profile.ready = true; store.configure(profile); dismiss() }
 }
 struct TodayView: View {
     @EnvironmentObject var store: TrainingStore

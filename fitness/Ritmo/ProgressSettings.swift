@@ -109,7 +109,7 @@ struct SettingsView: View {
                 Link("Referência: treinamento de força · ACSM 2026",destination:URL(string:"https://acsm.org/resistance-training-guidelines-update-2026/")!)
                 Text("As regras específicas do aplicativo são escolhas conservadoras de implementação, não um protocolo validado pela ACSM. Valide sua ficha com um profissional de educação física.").font(.caption).foregroundStyle(.secondary)
             }
-            Section { Text("Ritmo 1.0 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
+            Section { Text("Ritmo 1.1 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
         }.navigationTitle("Ajustes")
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
         .fileExporter(isPresented:$export,document:backup,contentType:.json,defaultFilename:"Ritmo-backup") { result in if case .failure(let e) = result { notice = "Exportação não concluída: \(e.localizedDescription)" } }

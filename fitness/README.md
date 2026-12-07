@@ -1,4 +1,4 @@
-# Ritmo 1.0 — personal virtual para iPhone
+# Ritmo 1.1 — personal virtual para iPhone
 
 Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: `br.com.ritmo.personal`.
 
@@ -13,7 +13,7 @@ Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: 
 - Treinador conversacional local usando Foundation Models da Apple, quando disponível. Se indisponível, orientações por regras explicitamente identificadas. Nenhuma API remota ou chave embutida.
 
 ## Instalação
-O workflow `Ritmo iPhone`, na branch `codex/ritmo-v1`, gera `Ritmo-1.0.ipa` sem assinatura. Use o mesmo fluxo de assinatura/instalação usado para outros IPAs no iPhone. Esse IPA não é um link TestFlight, não possui assinatura de distribuição e não instala apenas tocando no arquivo.
+O workflow `Ritmo iPhone`, na branch `codex/ritmo-v1`, gera `Ritmo-1.1.ipa` sem assinatura. Use o mesmo fluxo de assinatura/instalação usado para outros IPAs no iPhone. Esse IPA não é um link TestFlight, não possui assinatura de distribuição e não instala apenas tocando no arquivo.
 
 ## Build
 No macOS com Xcode 26.3: execute `swiftc Shared/WatchWire.swift Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests && /tmp/ritmo-tests`, `swift Scripts/icon.swift`, `python3 Scripts/download-artwork.py`, `xcodegen generate` e `xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build`.
@@ -34,3 +34,6 @@ A personal virtual chama-se Arisa. Os 23 exercícios têm dois exemplos visuais 
 Companion nativo para watchOS 10 ou superior, incluindo Apple Watch Ultra de primeira geração atualizado. WatchConnectivity envia a próxima série ao relógio e valida os registros recebidos por identificadores; comandos repetidos não duplicam séries. HealthKit no Watch registra treino de força, frequência cardíaca e energia estimada. O resumo é transmitido ao iPhone e associado à sessão. O relógio solicita permissões do Saúde. A leitura no iPhone consulta somente treinos autorizados.
 
 **Instalação do Watch:** exige assinatura válida de ambos os bundles e permissões HealthKit preservadas. Não é possível garantir que qualquer assinador de IPA utilizado para aplicativos simples instale o companion ou preserve HealthKit. O pacote é sem assinatura. O app Saúde e o app Watch devem mostrar as permissões e a instalação antes dos testes físicos. Não foi conectado a um relógio físico durante o desenvolvimento.
+
+## Avaliação guiada 1.1
+Três etapas dentro do aplicativo: perfil, rotina e saúde. As respostas geram a ficha com divisão semanal, exercícios ilustrados, séries, repetições e descansos. A tela final explica a seleção e abre o primeiro treino. A geração é local e não depende do chat ou da disponibilidade da Apple Intelligence. Perfis antigos são lidos normalmente e convidados a completar a nova pergunta de sintomas. Dor, restrições e alertas suspendem a geração; não são contornados pelo motor. O histórico é mantido ao atualizar a ficha.

@@ -10,7 +10,19 @@ struct Profile: Codable, Equatable {
     var restriction = "Não informado"
     var restrictionNotes = ""
     var ready = false
-    var eligible: Bool { ready && age >= 18 && restriction == "Não" }
+    var screeningAlarm: String? = nil
+    var assessmentComplete: Bool {
+        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
+    }
+    var eligible: Bool { ready && assessmentComplete && restriction == "Não" && screeningAlarm == "Não" }
+    var weeklyOutline: String {
+        days == 4 ? "Segunda: A · Terça: B · Quinta: C · Sexta: D" : (days == 3 ? "Segunda: A · Quarta: B · Sexta: C" : "Segunda: A · Quinta: B")
+    }
+    var planReason: String {
+        let split = days == 4 ? "Alterno superiores e inferiores nas quatro sessões." : "Distribuo o corpo inteiro em \(days) sessões."
+        let volume = experience == "Treino com regularidade" && minutes >= 45 ? "Uso três séries por exercício." : "Começo com duas séries por exercício para estabelecer sua referência."
+        return "\(split) \(volume) A seleção considera \(equipment.lowercased()) e cerca de \(minutes) minutos disponíveis."
+    }
 }
 
 struct Exercise: Codable, Identifiable, Equatable {

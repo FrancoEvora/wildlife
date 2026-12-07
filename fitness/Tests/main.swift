@@ -2,7 +2,7 @@ import Foundation
 
 var checks = 0
 func check(_ condition: @autoclosure ()->Bool, _ message: String) { checks += 1; if !condition() { fatalError("FAIL: \(message)") }; print("PASS: \(message)") }
-var profile = Profile(name:"Teste",age:40,days:3,minutes:45,restriction:"Não",ready:true)
+var profile = Profile(name:"Teste",age:40,days:3,minutes:45,restriction:"Não",ready:true,screeningAlarm:"Não")
 var data = AppData(profile:profile)
 let plans = Coach.generate(profile)
 check(plans.count == 3,"3 sessões de corpo inteiro")
@@ -78,4 +78,19 @@ check(watchData.recordFromWatch(action) == .rejected,"Watch respeita dor registr
 let snap = WatchSnapshot(sessionID:s.id,exerciseID:s.exercises[0].id,setID:s.exercises[0].sets[0].id)
 let snapRoundTrip = try JSONDecoder().decode(WatchSnapshot.self,from:JSONEncoder().encode(snap))
 check(snapRoundTrip.sessionID == s.id,"protocolo do Watch preserva identificadores")
+var assessed = Profile(name:"Teste",age:40,days:3,minutes:45,restriction:"Não",ready:true,screeningAlarm:"Não")
+check(assessed.assessmentComplete && assessed.eligible,"avaliação completa habilita ficha")
+assessed.screeningAlarm = "Sim"
+check(Coach.generate(assessed).isEmpty,"alertas recentes suspendem ficha automática")
+assessed.screeningAlarm = nil
+check(!assessed.assessmentComplete && Coach.generate(assessed).isEmpty,"pergunta de sintomas exige resposta")
+let legacy = try JSONSerialization.jsonObject(with:JSONEncoder().encode(assessed)) as! [String:Any]
+let migrated = try JSONDecoder().decode(Profile.self,from:JSONSerialization.data(withJSONObject:legacy))
+check(migrated.name == assessed.name && migrated.screeningAlarm == nil,"perfil antigo continua legível para nova avaliação")
+assessed.screeningAlarm = "Não"; assessed.experience = "Treino com regularidade"
+check(Coach.generate(assessed).allSatisfy { $0.exercises.allSatisfy { $0.sets == 3 } },"experiência muda séries da ficha pronta")
+assessed.minutes = 30
+check(Coach.generate(assessed).allSatisfy { $0.exercises.count == 4 && $0.exercises.allSatisfy { $0.sets == 2 } },"tempo reduz ficha para quatro exercícios")
+assessed.days = 2
+check(Coach.generate(assessed).count == 2 && assessed.weeklyOutline.contains("Quinta"),"duas sessões têm sequência semanal pronta")
 print("\(checks) verificações passaram.")

@@ -34,12 +34,15 @@ import UserNotifications
         try write(value)
         data = value; readFailed = false; error = nil; WatchBridge.shared.publish(data)
     }
-    func configure(_ profile: Profile) {
-        guard !readFailed else { return }
+    @discardableResult func configure(_ profile: Profile) -> Bool {
+        guard !readFailed, profile.assessmentComplete else { return false }
+        let previous = data
         data.profile = profile
-        data.routines = Coach.generate(profile)
+        if profile.eligible { data.routines = Coach.generate(profile) }
         data.planCreated = Date()
-        save()
+        if save() { return true }
+        data = previous
+        return false
     }
     func start(_ routine: Routine, _ check: CheckIn) {
         guard data.active == nil, !readFailed, !check.alarm, !check.pain, !routine.exercises.isEmpty else { return }

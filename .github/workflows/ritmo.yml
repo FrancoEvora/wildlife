@@ -54,11 +54,11 @@ jobs:
           print('IPA: iPhone, companion Watch e imagens compiladas presentes.')
           PYVERIFY
           cd build/ipa
-          /usr/bin/zip -qr ../Ritmo-1.0.ipa Payload
+          /usr/bin/zip -qr ../Ritmo-1.1.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: Ritmo-iPhone
-          path: fitness/build/Ritmo-1.0.ipa
+          path: fitness/build/Ritmo-1.1.ipa
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -71,15 +71,15 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
-      - name: Verificar abertura no simulador
-        timeout-minutes: 10
-        continue-on-error: true
+      - name: Testar avaliacao ate primeiro treino
+        timeout-minutes: 16
         run: |
           set -euo pipefail
           xcrun simctl list devices available -j > /tmp/ritmo-devices.json
           RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
           xcrun simctl boot "$RITMO_DEVICE"
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild -resultBundlePath build/Assessment.xcresult test > build/logs/uitests.log 2>&1
           xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Release-iphonesimulator/Ritmo.app
           xcrun simctl launch "$RITMO_DEVICE" br.com.ritmo.personal
           sleep 5
@@ -97,4 +97,11 @@ jobs:
         with:
           name: Ritmo-build-log
           path: fitness/build/logs/*.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ritmo-UI-tests
+          path: fitness/build/Assessment.xcresult
           if-no-files-found: ignore
