@@ -50,10 +50,12 @@ func cameraURL(_ path: String, base: URL, query: [URLQueryItem] = []) throws -> 
     return url
 }
 
-struct CCAPICapability: Equatable {
+struct CCAPICapability: Equatable, Sendable {
     var path: String
     var get: Bool
     var put: Bool
+    var post: Bool = false
+    var delete: Bool = false
 }
 
 struct CameraFile: Identifiable, Hashable {
@@ -95,8 +97,12 @@ func cameraCapabilities(_ value: Any, base: URL) -> [CCAPICapability] {
                let path = cameraRelativePath(raw, base: base), path != "/ccapi" {
                 let canGet = dictionary["get"] as? Bool ?? false
                 let canPut = dictionary["put"] as? Bool ?? false
+                let canPost = dictionary["post"] as? Bool ?? false
+                let canDelete = dictionary["delete"] as? Bool ?? false
                 let old = found[path]
-                found[path] = CCAPICapability(path: path, get: canGet || old?.get == true, put: canPut || old?.put == true)
+                found[path] = CCAPICapability(path: path, get: canGet || old?.get == true,
+                    put: canPut || old?.put == true, post: canPost || old?.post == true,
+                    delete: canDelete || old?.delete == true)
             }
             for nested in dictionary.values where nested is [String: Any] || nested is [Any] { walk(nested, depth: depth + 1) }
         } else if let array = node as? [Any] {
@@ -213,7 +219,13 @@ struct CameraProfileStageReport: Equatable {
 private let cameraControlDefinitions: [(String, String)] = [
     ("tv", "Velocidade"), ("av", "Abertura"), ("iso", "ISO"), ("exposure", "Compensação de exposição"),
     ("wb", "Balanço de branco"), ("drive", "Modo de avanço"), ("afoperation", "Operação AF"),
-    ("afmethod", "Área AF"), ("shootingmodedial", "Modo de exposição")
+    ("afmethod", "Área AF"), ("shootingmodedial", "Modo de exposição"),
+    ("colortemperature", "Temperatura de cor"), ("metering", "Fotometria"),
+    ("aeb", "Bracketing de exposição"), ("stillimageaspectratio", "Proporção da foto"),
+    ("moviequality", "Qualidade de vídeo"), ("picturestyle", "Picture Style"),
+    ("colorspace", "Espaço de cor"), ("lvzoom", "Ampliação de Live View"),
+    ("soundrecording", "Áudio de vídeo"), ("soundrecording/windfilter", "Redução de vento"),
+    ("soundrecording/attenuator", "Atenuador de áudio")
 ]
 
 private func cameraNumericSetting(_ raw: String, id: String) -> Double? {
@@ -395,7 +407,10 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
             do {
                 let response = try await client.json(capability.path)
                 try requireCurrent(token)
-                loaded.append(cameraSetting(response, id: id, title: title, capability: capability) ?? unavailable)
+                loaded.append(cameraSetting(response, id: id, title: title, capability: capability)
+                    ?? CameraSetting(id: id, title: title, path: capability.path, value: "Estruturado ou não disponível",
+                        choices: [], writable: false,
+                        note: "Este controle usa dados estruturados que exigem um editor específico."))
             } catch {
                 try requireCurrent(token)
                 loaded.append(unavailable); failures.append("\(title): \(error.localizedDescription)")
