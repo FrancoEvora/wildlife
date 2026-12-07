@@ -46,6 +46,25 @@ jobs:
           name: Ritmo-iPhone
           path: fitness/build/Ritmo-1.0.ipa
           if-no-files-found: error
+      - name: Verificar abertura no simulador
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > /tmp/ritmo-devices.json
+          RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
+          xcrun simctl boot "$RITMO_DEVICE"
+          xcrun simctl bootstatus "$RITMO_DEVICE" -b
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Debug -sdk iphonesimulator -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
+          xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Debug-iphonesimulator/Ritmo.app
+          xcrun simctl launch "$RITMO_DEVICE" br.com.ritmo.personal
+          sleep 5
+          xcrun simctl io "$RITMO_DEVICE" screenshot build/Ritmo-inicial.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ritmo-preview
+          path: fitness/build/Ritmo-inicial.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
