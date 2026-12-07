@@ -22,23 +22,36 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testar regras e persistencia
         run: |
-          swiftc Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests
+          swiftc Shared/WatchWire.swift Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests
           /tmp/ritmo-tests
       - name: Gerar projeto
         run: |
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           swift Scripts/icon.swift
+          python3 Scripts/download-artwork.py
           xcodegen generate
       - name: Compilar para iPhone
         run: |
           set -euo pipefail
           mkdir -p build/logs
-          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee build/logs/build.log
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee build/logs/build.log
       - name: Empacotar IPA
         run: |
           set -euo pipefail
           mkdir -p build/ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/Ritmo.app build/ipa/Payload/
+          python3 - <<'PYVERIFY'
+          import plistlib
+          from pathlib import Path
+          app = Path('build/ipa/Payload/Ritmo.app')
+          watch = app / 'Watch' / 'RitmoWatch.app'
+          assert watch.is_dir(), 'Companion ausente da pasta Watch do IPA'
+          info = plistlib.loads((watch / 'Info.plist').read_bytes())
+          assert info['WKCompanionAppBundleIdentifier'] == 'br.com.ritmo.personal'
+          assert info['WKApplication']
+          assert (app / 'Assets.car').is_file()
+          print('IPA: iPhone, companion Watch e imagens compiladas presentes.')
+          PYVERIFY
           cd build/ipa
           /usr/bin/zip -qr ../Ritmo-1.0.ipa Payload
       - uses: actions/upload-artifact@v4
@@ -54,7 +67,7 @@ jobs:
           RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
           xcrun simctl boot "$RITMO_DEVICE"
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
-          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Debug -sdk iphonesimulator -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Debug -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
           xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Debug-iphonesimulator/Ritmo.app
           xcrun simctl launch "$RITMO_DEVICE" br.com.ritmo.personal
           sleep 5

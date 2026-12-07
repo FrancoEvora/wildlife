@@ -70,6 +70,7 @@ struct SessionDetail: View {
                     if e.pain { Label("Dor registrada",systemImage:"exclamationmark.triangle").foregroundStyle(.orange) }
                     ForEach(Array(e.sets.enumerated()),id:\.element.id) { i,set in HStack { Text("Série \(i+1)"); Spacer(); if set.done { Text("\(number(set.load ?? 0)) kg × \(set.reps ?? 0)"); Text("Sobra: \(set.rir.map(String.init) ?? "—")").foregroundStyle(.secondary) } else { Text("Não realizada").foregroundStyle(.secondary) } }.font(.subheadline) }
                 } }
+                if let hr = s.watchAverageHR { Section("Apple Watch") { Text("Frequência média: \(Int(hr)) bpm"); if let kcal = s.watchEnergy { Text("Energia estimada pelo Watch: \(Int(kcal)) kcal") } } }
                 if !s.note.isEmpty { Section("Anotações") { Text(s.note) } }
                 Section { Button("Excluir sessão",role:.destructive) { delete = true } }
             }
@@ -93,6 +94,7 @@ struct SettingsView: View {
                 LabeledContent("Disponibilidade",value:"\(store.data.profile.days) dias · \(store.data.profile.minutes) min")
                 Button("Rever avaliação e ficha") { profile = true }
             }
+            Section("Apple Watch e Saúde") { NavigationLink { WatchStatusView() } label: { Label("Conectar Apple Watch",systemImage:"applewatch") } }
             Section("Durante o treino") {
                 Button("Ativar aviso de fim do descanso") { Task { do { let accepted = try await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound]); notice = accepted ? "Avisos ativados. O tempo continua mesmo com o app fechado; o iOS controla a entrega da notificação." : "Avisos não autorizados. Você pode liberar em Ajustes do iPhone. O cronômetro dentro do app continua funcionando." } catch { notice = error.localizedDescription } } }
             }
@@ -107,7 +109,7 @@ struct SettingsView: View {
                 Link("Referência: treinamento de força · ACSM 2026",destination:URL(string:"https://acsm.org/resistance-training-guidelines-update-2026/")!)
                 Text("As regras específicas do aplicativo são escolhas conservadoras de implementação, não um protocolo validado pela ACSM. Valide sua ficha com um profissional de educação física.").font(.caption).foregroundStyle(.secondary)
             }
-            Section { Text("Ritmo 1.0 · iPhone\nFunciona offline. Não mede gordura corporal, calorias gastas ou qualidade da execução pela câmera.").foregroundStyle(.secondary) }
+            Section { Text("Ritmo 1.0 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
         }.navigationTitle("Ajustes")
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
         .fileExporter(isPresented:$export,document:backup,contentType:.json,defaultFilename:"Ritmo-backup") { result in if case .failure(let e) = result { notice = "Exportação não concluída: \(e.localizedDescription)" } }

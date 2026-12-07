@@ -62,4 +62,20 @@ var malformed = data; malformed.schema = 2
 check(!Coach.validate(malformed),"versão de backup desconhecida rejeitada")
 malformed = data; malformed.routines[0].exercises[0].sets = 0
 check(!Coach.validate(malformed),"ficha inválida rejeitada")
+var watchData = data
+watchData.active = Coach.makeSession(plans[0],data:data,checkIn:CheckIn())
+let s = watchData.active!
+var action = WatchSetAction(sessionID:s.id,exerciseID:s.exercises[0].id,setID:s.exercises[0].sets[0].id,load:40,reps:10,rir:2)
+check(watchData.recordFromWatch(action) == .applied(90),"Watch registra série da sessão correta")
+check(watchData.recordFromWatch(action) == .alreadySaved,"comando repetido do Watch não duplica série")
+check(watchData.active!.completedSets == 1,"uma única série é contabilizada")
+action.sessionID = UUID()
+check(watchData.recordFromWatch(action) == .rejected,"comando de sessão antiga é rejeitado")
+action.sessionID = s.id; action.setID = s.exercises[0].sets[1].id; action.load = -2
+check(watchData.recordFromWatch(action) == .rejected,"Watch não aceita carga inválida")
+action.load = 40; watchData.active?.exercises[0].pain = true
+check(watchData.recordFromWatch(action) == .rejected,"Watch respeita dor registrada no iPhone")
+let snap = WatchSnapshot(sessionID:s.id,exerciseID:s.exercises[0].id,setID:s.exercises[0].sets[0].id)
+let snapRoundTrip = try JSONDecoder().decode(WatchSnapshot.self,from:JSONEncoder().encode(snap))
+check(snapRoundTrip.sessionID == s.id,"protocolo do Watch preserva identificadores")
 print("\(checks) verificações passaram.")

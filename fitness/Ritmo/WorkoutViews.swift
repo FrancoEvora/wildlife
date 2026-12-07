@@ -47,6 +47,7 @@ struct ActiveWorkoutView: View {
                             Text("\(active.completedSets) de \(active.exercises.flatMap(\.sets).count) séries concluídas").foregroundStyle(.secondary)
                             ProgressView(value:Double(active.completedSets),total:Double(max(1,active.exercises.flatMap(\.sets).count)))
                         }
+                        WatchLiveCard()
                         if store.data.restUntil != nil { RestCard() }
                         Text("Informe kg e repetições, avalie quantas repetições ainda conseguiria fazer e marque a série. Use 0 kg para peso corporal.").font(.subheadline).foregroundStyle(.secondary)
                         ForEach(active.exercises.indices,id:\.self) { i in ExerciseSessionCard(index:i) }
@@ -84,6 +85,7 @@ struct ExerciseSessionCard: View {
     @EnvironmentObject var store: TrainingStore
     let index: Int
     @State private var showCue = false
+    @State private var guide = false
     @State private var replace = false
     @State private var speech = AVSpeechSynthesizer()
     var record: ExerciseRecord? { guard let a = store.data.active, a.exercises.indices.contains(index) else { return nil }; return a.exercises[index] }
@@ -94,11 +96,12 @@ struct ExerciseSessionCard: View {
                     VStack(alignment:.leading,spacing:5) { Text(r.prescription.exercise.group.uppercased()).font(.caption.bold()).tracking(1.5).foregroundStyle(Style.green); Text(r.prescription.exercise.name).font(.title2.bold()); Text("\(r.prescription.sets) × \(r.prescription.lower)–\(r.prescription.upper) · \(r.prescription.rest)s descanso").font(.subheadline).foregroundStyle(.secondary) }
                     Spacer()
                     Menu {
-                        Button("Como executar",systemImage:"info.circle") { showCue.toggle() }
+                        Button("Imagens, execução e músculos",systemImage:"info.circle") { guide = true }
                         Button("Ouvir instruções",systemImage:"speaker.wave.2") { let u = AVSpeechUtterance(string:r.prescription.exercise.cue); u.voice = AVSpeechSynthesisVoice(language:"pt-BR"); speech.speak(u) }
                         Button("Trocar por equivalente",systemImage:"arrow.triangle.2.circlepath") { replace = true }.disabled(r.pain || r.sets.contains(where: { $0.done }) || Catalog.alternatives(r.prescription.exercise,equipment:store.data.profile.equipment).isEmpty)
                     } label: { Image(systemName:"ellipsis.circle").font(.title2).frame(width:44,height:44) }
                 }
+                Button("Ver execução e músculos",systemImage:"photo.on.rectangle") { guide = true }
                 if showCue { Text(r.prescription.exercise.cue).font(.subheadline).foregroundStyle(.secondary); Text("Dicas textuais não verificam sua execução. Peça orientação na primeira vez.").font(.caption).foregroundStyle(.secondary) }
                 let a = Coach.advice(r.prescription,data:store.data,checkIn:store.data.active?.checkIn ?? CheckIn())
                 VStack(alignment:.leading,spacing:5) {
@@ -111,6 +114,7 @@ struct ExerciseSessionCard: View {
                 Toggle("Senti dor neste exercício",isOn:Binding(get:{ record?.pain ?? false },set:{ store.data.active?.exercises[index].pain = $0; store.save() })).tint(.orange).font(.subheadline)
                 if r.pain { Text("Interrompa este exercício. Não use a troca automática para contornar uma dor; procure avaliação.").foregroundStyle(.orange).font(.subheadline) }
             }.panel()
+            .sheet(isPresented:$guide) { ExerciseGuideView(exercise:r.prescription.exercise) }
             .sheet(isPresented:$replace) { ExercisePicker(choices:Catalog.alternatives(r.prescription.exercise,equipment:store.data.profile.equipment)) { e in
                 var p = r.prescription; p.exercise = e
                 store.data.active?.exercises[index] = ExerciseRecord(prescription:p,sets:(0..<p.sets).map { _ in SetRecord() })

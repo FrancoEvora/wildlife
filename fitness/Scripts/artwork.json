@@ -1,0 +1,232 @@
+[
+  {
+    "name": "guide-legpress-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/leg-press/frame-1.png",
+    "sha": "f2ca63b6cfeba4ca96f86d5d879320b4f31e669f"
+  },
+  {
+    "name": "guide-legpress-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/leg-press/frame-2.png",
+    "sha": "d720b74687da5ad807ba8fbdd42cbce21ae570c9"
+  },
+  {
+    "name": "guide-goblet-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/goblet-squat/frame-1.png",
+    "sha": "ac86109a32b2931c23fe5f4ec1c77d768116fe05"
+  },
+  {
+    "name": "guide-goblet-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/goblet-squat/frame-2.png",
+    "sha": "0cca5f094750c3890962b5c6536084bfbb1146cf"
+  },
+  {
+    "name": "guide-chair-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bodyweight-squat/frame-1.png",
+    "sha": "e42c0979d64bff52bb88b010b8f6ae8b45ef35ec"
+  },
+  {
+    "name": "guide-chair-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bodyweight-squat/frame-2.png",
+    "sha": "e71e0a1a206c7f0b27f094248e8a85972a96387c"
+  },
+  {
+    "name": "guide-chest-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-chest-press/frame-1.png",
+    "sha": "5b5b325a47892de72e24724a255b29e9c6104923"
+  },
+  {
+    "name": "guide-chest-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-chest-press/frame-2.png",
+    "sha": "8eac98c89a94c4a74138740f0a654bec3992c5c7"
+  },
+  {
+    "name": "guide-dbpress-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-bench-press/frame-1.png",
+    "sha": "3e7a07394f18f0399f919a888130ad340cb67c4c"
+  },
+  {
+    "name": "guide-dbpress-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-bench-press/frame-2.png",
+    "sha": "37d1605b5c989924c2df873bc7ca2117c057203c"
+  },
+  {
+    "name": "guide-inclinepush-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/incline-push-up/frame-1.png",
+    "sha": "eff1b856eb99a444ebb1b2b6d2f79cf9869cdbef"
+  },
+  {
+    "name": "guide-inclinepush-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/incline-push-up/frame-2.png",
+    "sha": "670ce4fc35958473ed38fb61fcad7409776a2a26"
+  },
+  {
+    "name": "guide-row-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-row/frame-1.png",
+    "sha": "b1e7add1122b2a10e92aa9d1e6dd0ad5b7ce09d6"
+  },
+  {
+    "name": "guide-row-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-row/frame-2.png",
+    "sha": "6fcb40aa8c40504cfe5981e5d601679b9dd69658"
+  },
+  {
+    "name": "guide-dbrow-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/one-arm-dumbbell-row/frame-1.png",
+    "sha": "a8f6b98d6041885bcf40a5bfa77236233386492d"
+  },
+  {
+    "name": "guide-dbrow-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/one-arm-dumbbell-row/frame-2.png",
+    "sha": "9ce1a6595eae3d5505de58251c62c216f94d6c1b"
+  },
+  {
+    "name": "guide-pulldown-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lat-pulldown/frame-1.png",
+    "sha": "170f7e0dfb828199bbcea51a2bf5d354d2d0474a"
+  },
+  {
+    "name": "guide-pulldown-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lat-pulldown/frame-2.png",
+    "sha": "90fb87bb71fe8ee515597cdb3314b7183c0e8bd1"
+  },
+  {
+    "name": "guide-curlleg-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lying-leg-curl/frame-1.png",
+    "sha": "c7296a28b3a1fb4afded2dc75115e9b3370ba2f8"
+  },
+  {
+    "name": "guide-curlleg-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lying-leg-curl/frame-2.png",
+    "sha": "88a028bf84f76f9de0e2df6545dc3e4b3135a506"
+  },
+  {
+    "name": "guide-rdl-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-romanian-deadlift/frame-1.png",
+    "sha": "6f522242f8b79cfb189e6f149d5bcfa5999e8bd5"
+  },
+  {
+    "name": "guide-rdl-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-romanian-deadlift/frame-2.png",
+    "sha": "a7acf0fa2296a37a3996b898b41ef71fbdc323a4"
+  },
+  {
+    "name": "guide-bridge-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/glute-bridge/frame-1.png",
+    "sha": "90beadfc30a34d69f99df6d781eec70be2d88446"
+  },
+  {
+    "name": "guide-bridge-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/glute-bridge/frame-2.png",
+    "sha": "fb70eeba07cef3415581df179e09a0698d302958"
+  },
+  {
+    "name": "guide-hip-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-hip-thrust/frame-1.png",
+    "sha": "d0dadc71704c765bda7aa7d96780ea4fb42a23a7"
+  },
+  {
+    "name": "guide-hip-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-hip-thrust/frame-2.png",
+    "sha": "9b3509a70dc7bac6928264195c7a64d5afb515b3"
+  },
+  {
+    "name": "guide-shoulder-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-shoulder-press/frame-1.png",
+    "sha": "e39fb3822a8bebfa1b51ecd7b42927f466dbbd23"
+  },
+  {
+    "name": "guide-shoulder-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-shoulder-press/frame-2.png",
+    "sha": "3bdc12af377e3c66b0b0136d517d7bf188fed5aa"
+  },
+  {
+    "name": "guide-dbshoulder-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-dumbbell-press/frame-1.png",
+    "sha": "6709186038ff00a64775d94344cb3cc6b9368126"
+  },
+  {
+    "name": "guide-dbshoulder-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-dumbbell-press/frame-2.png",
+    "sha": "4fa5c372521929d8a0ff0ba1c3f1f4d0c53a9ba2"
+  },
+  {
+    "name": "guide-lateral-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lateral-raise/frame-1.png",
+    "sha": "abe0e2b61c79e6ca0fe0afb0860d5dbc5651cde8"
+  },
+  {
+    "name": "guide-lateral-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/lateral-raise/frame-2.png",
+    "sha": "d703e9198df6e7959996d443ebe6597bd87eb30c"
+  },
+  {
+    "name": "guide-calf-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/standing-calf-raise/frame-1.png",
+    "sha": "e266f2004b7320a45e236b9eb3a83cb26cd50954"
+  },
+  {
+    "name": "guide-calf-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/standing-calf-raise/frame-2.png",
+    "sha": "fc9f01ddc82f5a9d7a76e0ac0109183e61e44a1b"
+  },
+  {
+    "name": "guide-curl-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bicep-curl/frame-1.png",
+    "sha": "25cd77c78e1aac3008e03b5cfdc1b3e6d2f9e76b"
+  },
+  {
+    "name": "guide-curl-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bicep-curl/frame-2.png",
+    "sha": "4a35a27a4a9b9f9b0ad7b93894bcd6b45619435f"
+  },
+  {
+    "name": "guide-triceps-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/tricep-pushdown/frame-1.png",
+    "sha": "0a13dd9e0b4fd502a3c24849d67ed071ffcbb663"
+  },
+  {
+    "name": "guide-triceps-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/tricep-pushdown/frame-2.png",
+    "sha": "f926e0c1651b45847e6c831f91765a7db2771ddc"
+  },
+  {
+    "name": "guide-dbtriceps-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-overhead-tricep-extension/frame-1.png",
+    "sha": "b25600eedc34ccf9dfc087db32c36372849f7fb4"
+  },
+  {
+    "name": "guide-dbtriceps-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dumbbell-overhead-tricep-extension/frame-2.png",
+    "sha": "ec23d5381d057d71ad1f355f8c3ccc99854ab8a7"
+  },
+  {
+    "name": "guide-deadbug-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dead-bug/frame-1.png",
+    "sha": "75de7dfcb5b2e73c147e98b83022872c5669e279"
+  },
+  {
+    "name": "guide-deadbug-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/dead-bug/frame-2.png",
+    "sha": "813030adf677aecfb9ba0befc34f756d30d18807"
+  },
+  {
+    "name": "guide-bird-1",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bird-dog/frame-1.png",
+    "sha": "169b3a9bf30594378d510fbc4eccb7ff4dd988c4"
+  },
+  {
+    "name": "guide-bird-2",
+    "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/bird-dog/frame-2.png",
+    "sha": "7621bf46e028a8e1a29d1f0d3af70b19e64e8962"
+  },
+  {
+    "name": "guide-pullover-1",
+    "url": "https://raw.githubusercontent.com/everkinetic/data/446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6/dist/png/0046-relaxation.png",
+    "sha": "1f6d390c9d70539c41d94e9f43fe15bcb24aa54d"
+  },
+  {
+    "name": "guide-pullover-2",
+    "url": "https://raw.githubusercontent.com/everkinetic/data/446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6/dist/png/0046-tension.png",
+    "sha": "da57aa1f0d6dfc97e484d30ad334f2b2d050a088"
+  }
+]

@@ -16,14 +16,21 @@ Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: 
 O workflow `Ritmo iPhone`, na branch `codex/ritmo-v1`, gera `Ritmo-1.0.ipa` sem assinatura. Use o mesmo fluxo de assinatura/instalação usado para outros IPAs no iPhone. Esse IPA não é um link TestFlight, não possui assinatura de distribuição e não instala apenas tocando no arquivo.
 
 ## Build
-No macOS com Xcode 26.3: execute `swiftc Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests && /tmp/ritmo-tests`, `swift Scripts/icon.swift`, `xcodegen generate` e `xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build`.
+No macOS com Xcode 26.3: execute `swiftc Shared/WatchWire.swift Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests && /tmp/ritmo-tests`, `swift Scripts/icon.swift`, `python3 Scripts/download-artwork.py`, `xcodegen generate` e `xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build`.
 
 ## Privacidade e limites
-Dados salvos localmente em Application Support, com gravação atômica e proteção de arquivo do iOS. Não há sincronização entre dispositivos. A conversa é temporária; ficha e histórico persistem. Backups exportados contêm registros pessoais. Não excluir o app sem exportar backup.
+Dados salvos localmente em Application Support, com gravação atômica e proteção de arquivo do iOS. O companion sincroniza séries e resumo com o iPhone pareado; não há nuvem. A conversa é temporária; ficha e histórico persistem. Backups exportados contêm registros pessoais. Não excluir o app sem exportar backup.
 
-O aplicativo oferece apoio ao planejamento; não diagnostica, não analisa técnica por câmera, não mede gordura ou calorias e não substitui avaliação presencial. Os templates e limiares de progressão são heurísticas conservadoras de produto, não protocolo clinicamente validado. IA local depende do dispositivo, idioma, região e Apple Intelligence ativada. Não transmite o histórico a servidor externo. O chat não modifica a ficha automaticamente.
+O aplicativo oferece apoio ao planejamento; não diagnostica, não analisa técnica por câmera, não mede gordura e exibe apenas a estimativa de calorias fornecida pelo Watch e não substitui avaliação presencial. Os templates e limiares de progressão são heurísticas conservadoras de produto, não protocolo clinicamente validado. IA local depende do dispositivo, idioma, região e Apple Intelligence ativada. Não transmite o histórico a servidor externo. O chat não modifica a ficha automaticamente.
 
 Referências consultadas: ACSM, atualização de treinamento de força de 2026 (https://acsm.org/resistance-training-guidelines-update-2026/); Apple Foundation Models (https://developer.apple.com/documentation/foundationmodels/languagemodelsession).
 
 ## Validação
 O workflow compila testes do núcleo e o binário iOS. Testes físicos de instalação, teclado, notificações, voz e disponibilidade do modelo no aparelho são necessários após a entrega. A compilação não comprova esses comportamentos no iPhone.
+
+## Arisa, exercícios ilustrados e Apple Watch
+A personal virtual chama-se Arisa. Os 23 exercícios têm dois exemplos visuais offline, passos de execução, músculos principais, auxiliares/estabilizadores e erros comuns. As 46 imagens são originais de Workout Guide/Everkinetic, CC BY-SA 4.0; os créditos individuais estão em Ritmo/Artwork-attribution.json. O build obtém imagens de commits fixados, valida SHA de cada blob e falha se faltar uma imagem.
+
+Companion nativo para watchOS 10 ou superior, incluindo Apple Watch Ultra de primeira geração atualizado. WatchConnectivity envia a próxima série ao relógio e valida os registros recebidos por identificadores; comandos repetidos não duplicam séries. HealthKit no Watch registra treino de força, frequência cardíaca e energia estimada. O resumo é transmitido ao iPhone e associado à sessão. O relógio solicita permissões do Saúde. A leitura no iPhone consulta somente treinos autorizados.
+
+**Instalação do Watch:** exige assinatura válida de ambos os bundles e permissões HealthKit preservadas. Não é possível garantir que qualquer assinador de IPA utilizado para aplicativos simples instale o companion ou preserve HealthKit. O pacote é sem assinatura. O app Saúde e o app Watch devem mostrar as permissões e a instalação antes dos testes físicos. Não foi conectado a um relógio físico durante o desenvolvimento.

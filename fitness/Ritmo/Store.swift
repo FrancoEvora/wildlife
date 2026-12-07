@@ -21,7 +21,7 @@ import UserNotifications
     }
     func save() {
         guard !readFailed else { return }
-        do { try write(data) } catch { self.error = "Não foi possível salvar: \(error.localizedDescription). Exporte uma cópia antes de fechar o app." }
+        do { try write(data); WatchBridge.shared.publish(data) } catch { self.error = "Não foi possível salvar: \(error.localizedDescription). Exporte uma cópia antes de fechar o app." }
     }
     private func write(_ value: AppData) throws {
         let encoded = try JSONEncoder().encode(value)

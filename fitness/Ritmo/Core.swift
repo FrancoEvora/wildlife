@@ -27,7 +27,7 @@ enum Catalog {
     static let all: [Exercise] = [
         .init(id:"legpress", name:"Leg press", group:"Pernas", pattern:"agachar", equipment:"Máquina", cue:"Ajuste o banco. Mantenha os pés apoiados e a lombar no encosto. Desça apenas até onde mantém o controle; evite travar os joelhos."),
         .init(id:"goblet", name:"Agachamento com halter", group:"Pernas", pattern:"agachar", equipment:"Halteres", cue:"Segure um halter junto ao peito. Mantenha os pés firmes e os joelhos acompanhando os pés. Use uma amplitude confortável."),
-        .init(id:"chair", name:"Sentar e levantar do banco", group:"Pernas", pattern:"agachar", equipment:"Peso corporal", cue:"Use um banco estável. Sente com controle e levante sem impulso, com os pés totalmente apoiados."),
+        .init(id:"chair", name:"Agachamento sem carga", group:"Pernas", pattern:"agachar", equipment:"Peso corporal", cue:"Mantenha os pés apoiados. Leve o quadril para trás e flexione os joelhos em uma amplitude confortável. Levante sem impulso."),
         .init(id:"chest", name:"Supino na máquina", group:"Peito", pattern:"empurrar", equipment:"Máquina", cue:"Regule os pegadores na altura do peito. Mantenha as costas apoiadas e os punhos alinhados. Empurre e retorne com controle."),
         .init(id:"dbpress", name:"Supino com halteres", group:"Peito", pattern:"empurrar", equipment:"Halteres", cue:"Use banco firme e carga controlável. Mantenha os punhos alinhados e os pés apoiados. Peça ajuda para posicionar cargas difíceis."),
         .init(id:"inclinepush", name:"Flexão no banco", group:"Peito", pattern:"empurrar", equipment:"Peso corporal", cue:"Apoie as mãos em um banco estável. Mantenha tronco e quadril alinhados. Quanto mais alto o apoio, menor a dificuldade."),
@@ -35,10 +35,10 @@ enum Catalog {
         .init(id:"dbrow", name:"Remada com halter e apoio", group:"Costas", pattern:"remar", equipment:"Halteres", cue:"Apoie uma mão em banco firme e mantenha o tronco estável. Puxe o halter sem girar o corpo. Registre as repetições por lado."),
         .init(id:"pulldown", name:"Puxada pela frente", group:"Costas", pattern:"puxar", equipment:"Máquina", cue:"Ajuste o apoio das coxas. Puxe a barra pela frente até a altura confortável do peito. Não puxe atrás da nuca."),
         .init(id:"pullover", name:"Pullover com halter", group:"Costas", pattern:"puxar", equipment:"Halteres", cue:"Use carga leve, banco firme e amplitude confortável para os ombros. Mantenha as costelas controladas; peça orientação na primeira execução."),
-        .init(id:"curlleg", name:"Mesa ou cadeira flexora", group:"Posteriores", pattern:"flexionar", equipment:"Máquina", cue:"Alinhe o eixo da máquina com o joelho e ajuste o apoio. Flexione com controle, mantendo o quadril estável."),
+        .init(id:"curlleg", name:"Mesa flexora", group:"Posteriores", pattern:"flexionar", equipment:"Máquina", cue:"Alinhe o eixo da máquina com o joelho e ajuste o apoio. Flexione com controle, mantendo o quadril estável."),
         .init(id:"rdl", name:"Terra romeno com halteres", group:"Posteriores", pattern:"quadril", equipment:"Halteres", cue:"Leve o quadril para trás com joelhos levemente flexionados. Halteres próximos às pernas e coluna estável. Aprenda o movimento com orientação presencial."),
         .init(id:"bridge", name:"Ponte de glúteos", group:"Glúteos", pattern:"quadril", equipment:"Peso corporal", cue:"Deite com joelhos dobrados. Eleve o quadril sem arquear excessivamente a lombar. Pause e retorne com controle."),
-        .init(id:"hip", name:"Elevação pélvica na máquina", group:"Glúteos", pattern:"quadril", equipment:"Máquina", cue:"Ajuste os apoios. Suba o quadril com controle e evite compensar na lombar. Use amplitude confortável."),
+        .init(id:"hip", name:"Elevação pélvica com halter", group:"Glúteos", pattern:"quadril", equipment:"Halteres", cue:"Apoie a parte superior das costas em um banco firme e segure um halter leve sobre o quadril, com proteção confortável. Eleve o quadril com os pés apoiados, sem arquear a lombar. Retorne com controle."),
         .init(id:"shoulder", name:"Desenvolvimento na máquina", group:"Ombros", pattern:"ombros", equipment:"Máquina", cue:"Regule o banco para manter os pegadores próximos à altura dos ombros. Evite arquear a lombar e trabalhe sem dor."),
         .init(id:"dbshoulder", name:"Desenvolvimento com halteres", group:"Ombros", pattern:"ombros", equipment:"Halteres", cue:"Use banco com encosto. Mantenha o abdômen firme, punhos alinhados e amplitude confortável."),
         .init(id:"lateral", name:"Elevação lateral", group:"Ombros", pattern:"lateral", equipment:"Halteres", cue:"Use carga leve e cotovelos levemente flexionados. Eleve sem impulso, até uma altura confortável."),
@@ -102,6 +102,8 @@ struct Session: Codable, Identifiable, Equatable {
     var checkIn = CheckIn()
     var exercises: [ExerciseRecord]
     var note = ""
+    var watchAverageHR: Double? = nil
+    var watchEnergy: Double? = nil
     var completedSets: Int { exercises.flatMap(\.sets).filter { $0.done && $0.valid }.count }
     var volume: Double { exercises.flatMap(\.sets).filter { $0.done && $0.valid }.reduce(0) { $0 + ($1.load ?? 0) * Double($1.reps ?? 0) } }
     var minutes: Int { max(1, Int((ended ?? Date()).timeIntervalSince(started) / 60)) }
@@ -121,6 +123,21 @@ struct AppData: Codable, Equatable {
     var measurements: [Measurement] = []
     var restUntil: Date? = nil
     var planCreated: Date? = nil
+}
+
+enum WatchRecordResult: Equatable { case applied(Int), alreadySaved, rejected }
+extension AppData {
+    mutating func recordFromWatch(_ a: WatchSetAction) -> WatchRecordResult {
+        guard var s = active, s.id == a.sessionID,
+              let i = s.exercises.firstIndex(where:{ $0.id == a.exerciseID }),
+              let j = s.exercises[i].sets.firstIndex(where:{ $0.id == a.setID }),
+              !s.exercises[i].pain, !s.checkIn.pain, !s.checkIn.alarm else { return .rejected }
+        if s.exercises[i].sets[j].done { return .alreadySaved }
+        var record = s.exercises[i].sets[j]; record.load = a.load; record.reps = a.reps; record.rir = a.rir
+        guard record.valid else { return .rejected }
+        record.done = true; s.exercises[i].sets[j] = record; active = s
+        return .applied(s.exercises[i].prescription.rest)
+    }
 }
 
 struct Advice: Equatable {

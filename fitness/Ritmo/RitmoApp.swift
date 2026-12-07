@@ -27,10 +27,10 @@ struct RootView: View {
             NavigationStack { TodayView() }.tabItem { Label("Hoje",systemImage:"sun.max") }
             NavigationStack { PlanView() }.tabItem { Label("Ficha",systemImage:"list.bullet.rectangle") }
             NavigationStack { ProgressViewScreen() }.tabItem { Label("Evolução",systemImage:"chart.xyaxis.line") }
-            NavigationStack { TrainerView() }.tabItem { Label("Treinador",systemImage:"bubble.left.and.text.bubble.right") }
+            NavigationStack { TrainerView() }.tabItem { Label("Arisa",systemImage:"bubble.left.and.text.bubble.right") }
             NavigationStack { SettingsView() }.tabItem { Label("Ajustes",systemImage:"slider.horizontal.3") }
         }
-        .task { onboarding = !store.data.profile.ready && !store.readFailed }
+        .task { WatchBridge.shared.attach(store); onboarding = !store.data.profile.ready && !store.readFailed }
         .sheet(isPresented:$onboarding) { ProfileView(initial:store.data.profile).interactiveDismissDisabled(!store.data.profile.ready) }
         .alert("Seus registros",isPresented:Binding(get:{ store.error != nil },set:{ if !$0 { store.error = nil } })) { Button("Entendi") { store.error = nil } } message: { Text(store.error ?? "") }
         .onChange(of:phase) { _,new in if new != .active { store.save() } }
@@ -202,21 +202,22 @@ struct ExercisePicker: View {
 }
 struct PrescriptionEditor: View {
     @Environment(\.dismiss) var dismiss
+    @State private var guide = false
     @State var p: Prescription
     var save: (Prescription) -> Void
     init(initial: Prescription, save: @escaping (Prescription)->Void) { _p = State(initialValue:initial); self.save = save }
     var body: some View {
         NavigationStack {
             Form {
-                Section { Text(p.exercise.name).font(.title2.bold()); Text(p.exercise.cue).foregroundStyle(.secondary) }
-                Section("Prescrição") {
+                Section { Text(p.exercise.name).font(.title2.bold()); Button("Ver imagens, execução e músculos",systemImage:"figure.strengthtraining.traditional") { guide = true } }
+                Section {
                     Stepper("\(p.sets) séries",value:$p.sets,in:1...8)
                     Stepper("Mínimo: \(p.lower) repetições",value:$p.lower,in:1...p.upper)
                     Stepper("Máximo: \(p.upper) repetições",value:$p.upper,in:p.lower...50)
                     Stepper("Descanso: \(p.rest) segundos",value:$p.rest,in:30...300,step:15)
                     HStack { Text("Menor aumento disponível (kg)"); TextField("kg",value:$p.increment,format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                } footer: { Text("O incremento permite avaliar pequenos avanços. Registre sempre a carga com a mesma convenção: por halter ou carga total do aparelho.") }
-            }.navigationTitle("Ajustar exercício").navigationBarTitleDisplayMode(.inline)
+                } header: { Text("Prescrição") } footer: { Text("O incremento permite avaliar pequenos avanços. Registre sempre a carga com a mesma convenção: por halter ou carga total do aparelho.") }
+            }.sheet(isPresented:$guide) { ExerciseGuideView(exercise:p.exercise) }.navigationTitle("Ajustar exercício").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancelar") { dismiss() } }; ToolbarItem(placement:.confirmationAction) { Button("Salvar") { save(p); dismiss() }.disabled(!p.increment.isFinite || p.increment < 0.1 || p.increment > 20) } }
         }
     }
