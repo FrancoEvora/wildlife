@@ -130,7 +130,14 @@ struct SetRow: View {
             Text("\(setIndex+1)").font(.subheadline.bold()).frame(width:36)
             TextField("—",value:Binding(get:{ value.load },set:{ v in modify { $0.load = v } }),format:.number).keyboardType(.decimalPad).multilineTextAlignment(.center).textFieldStyle(.roundedBorder).disabled(value.done).accessibilityLabel("Carga em kg da série \(setIndex+1)")
             TextField("—",value:Binding(get:{ value.reps },set:{ v in modify { $0.reps = v } }),format:.number).keyboardType(.numberPad).multilineTextAlignment(.center).textFieldStyle(.roundedBorder).disabled(value.done).accessibilityLabel("Repetições da série \(setIndex+1)")
-            Menu { Button("Não sei") { modify { $0.rir = nil } }; ForEach(0...5,id:\.self) { v in Button(v == 5 ? "5 ou mais" : "\(v) repetições") { modify { $0.rir = v } } } label: { Text(value.rir.map(String.init) ?? "—").frame(width:54,height:40).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8)) }.disabled(value.done).accessibilityLabel("Repetições de sobra na série \(setIndex+1)")
+            Menu {
+                Button("Não sei") { modify { $0.rir = nil } }
+                ForEach(0...5,id:\.self) { v in
+                    Button(v == 5 ? "5 ou mais" : "\(v) repetições") { modify { $0.rir = v } }
+                }
+            } label: {
+                Text(value.rir.map(String.init) ?? "—").frame(width:54,height:40).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+            }.disabled(value.done).accessibilityLabel("Repetições de sobra na série \(setIndex+1)")
             Button {
                 let done = !value.done
                 modify { $0.done = done }
