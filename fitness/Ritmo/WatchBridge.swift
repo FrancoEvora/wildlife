@@ -5,6 +5,7 @@ import HealthKit
 @MainActor final class WatchBridge: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = WatchBridge()
     @Published var status = "Verificando Apple Watch…"
+    @Published var syncIssue: String? = nil
     @Published var heartRate: Double? = nil
     @Published var energy: Double? = nil
     @Published var metricsAt: Date? = nil
@@ -20,10 +21,14 @@ import HealthKit
     func refreshStatus() {
         guard WCSession.isSupported() else { status = "Watch não disponível"; return }
         let s = WCSession.default
+        guard s.activationState == .activated else { status = "Preparando conexão com o Watch"; return }
         status = !s.isPaired ? "Nenhum Apple Watch pareado" : (!s.isWatchAppInstalled ? "Instale o Ritmo no app Watch do iPhone" : (s.isReachable ? "Apple Watch conectado" : "Apple Watch pareado · abra o Ritmo no relógio"))
     }
     func publish(_ data: AppData) {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        refreshStatus()
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { syncIssue = nil; return }
         var snap = WatchSnapshot()
         if let active = data.active {
             snap.sessionID = active.id; snap.title = active.name; snap.completedSets = active.completedSets; snap.restUntil = data.restUntil
@@ -32,7 +37,8 @@ import HealthKit
                 snap.lower = e.prescription.lower; snap.upper = e.prescription.upper; snap.load = e.sets[i].load; snap.canRecord = true
             } else { snap.exercise = "Séries registradas · revise no iPhone" }
         } else { heartRate = nil; energy = nil; metricsAt = nil }
-        do { try WCSession.default.updateApplicationContext(["snapshot":try JSONEncoder().encode(snap)]) } catch { status = "Não foi possível atualizar o Watch. Reabra os dois aplicativos." }
+        do { try session.updateApplicationContext(["snapshot":try JSONEncoder().encode(snap)]); syncIssue = nil }
+        catch { syncIssue = "Sincronização pendente: \(error.localizedDescription). O treino continua disponível no iPhone." }
     }
     func connectHealth() async {
         guard HKHealthStore.isHealthDataAvailable() else { healthMessage = "Saúde indisponível neste aparelho."; return }
@@ -59,6 +65,7 @@ import HealthKit
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) { Task { @MainActor in self.refreshStatus() } }
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) { Task { @MainActor in self.refreshStatus(); if let d = self.store?.data { self.publish(d) } } }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String:Any], replyHandler: @escaping ([String:Any])->Void) {
         Task { @MainActor in
             guard let store = self.store, !store.readFailed else { replyHandler(["ok":false,"message":"Abra o aplicativo no iPhone."]); return }
@@ -105,6 +112,8 @@ struct WatchLiveCard: View {
                 HStack { Label("\(Int(hr)) bpm",systemImage:"heart.fill").foregroundStyle(.red); if let energy = bridge.energy { Spacer(); Text("~\(Int(energy)) kcal").foregroundStyle(.secondary) } }.font(.title3.bold())
                 if let at = bridge.metricsAt { Text("Última leitura: \(at.formatted(date:.omitted,time:.standard)) · calorias estimadas pelo Watch").font(.caption).foregroundStyle(.secondary) }
             } else { Text(bridge.status).font(.subheadline).foregroundStyle(.secondary) }
+            Text("Seu treino funciona no iPhone mesmo sem o Watch.").font(.caption).foregroundStyle(.secondary)
+            if bridge.syncIssue != nil { Text("Sincronização pendente · confira em Conectar.").font(.caption).foregroundStyle(.secondary) }
         }.panel()
     }
 }
@@ -116,6 +125,7 @@ struct WatchStatusView: View {
         Form {
             Section("Apple Watch Ultra") {
                 Label(bridge.status,systemImage:"applewatch")
+                if let issue = bridge.syncIssue { Text(issue).font(.caption).foregroundStyle(.secondary) }
                 Text("Inicie a ficha no iPhone e abra o Ritmo no Watch. No relógio você pode registrar séries, acompanhar o descanso e iniciar a coleta de frequência cardíaca.").font(.subheadline)
                 Button("Atualizar conexão") { bridge.refreshStatus(); bridge.publish(store.data) }
                 Button("Abrir Ritmo no Watch") { bridge.openWatch() }.disabled(store.data.active == nil)

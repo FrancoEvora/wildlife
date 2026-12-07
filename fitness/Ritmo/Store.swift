@@ -48,6 +48,14 @@ import UserNotifications
         guard data.active == nil, !readFailed, !check.alarm, !check.pain, !routine.exercises.isEmpty else { return }
         data.active = Coach.makeSession(routine,data:data,checkIn:check); save()
     }
+    @discardableResult func completeGuidedSet(exerciseID: UUID, setID: UUID, load: Double, reps: Int, rir: Int?) -> Bool {
+        let previous = data
+        guard data.recordGuidedSet(exerciseID:exerciseID,setID:setID,load:load,reps:reps,rir:rir) else { return false }
+        let seconds = data.active?.exercises.first(where:{ $0.id == exerciseID })?.prescription.rest ?? 90
+        if rest(seconds) { return true }
+        data = previous
+        return false
+    }
     func finish() {
         guard var s = data.active, s.completedSets > 0 else { return }
         s.ended = Date(); data.sessions.append(s); data.active = nil; stopRest(); save()

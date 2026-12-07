@@ -93,4 +93,32 @@ assessed.minutes = 30
 check(Coach.generate(assessed).allSatisfy { $0.exercises.count == 4 && $0.exercises.allSatisfy { $0.sets == 2 } },"tempo reduz ficha para quatro exercícios")
 assessed.days = 2
 check(Coach.generate(assessed).count == 2 && assessed.weeklyOutline.contains("Quinta"),"duas sessões têm sequência semanal pronta")
+var fresh = AppData(profile:Profile(name:"Teste",age:40,restriction:"Não",ready:true,screeningAlarm:"Não"))
+fresh.routines = Coach.generate(fresh.profile)
+fresh.active = Coach.makeSession(fresh.routines[0],data:fresh,checkIn:CheckIn())
+check(fresh.active!.exercises.allSatisfy { $0.sets.allSatisfy { $0.reps == nil && !$0.done } },"metas não viram desempenho realizado")
+check(fresh.active!.exercises[0].prescription.targetReps == 8 && fresh.active!.completedSets == 0,"primeiro passo tem meta definida e zero séries falsas")
+check(fresh.active!.exercises[0].sets[0].load == nil,"primeira carga externa exige referência real")
+check(fresh.active!.exercises.last!.sets[0].load == 0,"exercício corporal começa sem carga adicional")
+let initialExercise = fresh.active!.exercises[0]
+let firstSetID = initialExercise.sets[0].id
+check(fresh.recordGuidedSet(exerciseID:initialExercise.id,setID:firstSetID,load:20,reps:8,rir:nil),"confirmação registra a série realizada")
+check(fresh.active!.completedSets == 1 && fresh.active!.exercises[0].sets[1].load == 20 && fresh.active!.exercises[0].sets[1].reps == nil,"carga passa à próxima série sem fabricar repetições")
+check(!fresh.recordGuidedSet(exerciseID:initialExercise.id,setID:firstSetID,load:20,reps:8,rir:nil),"duplo toque não registra outra série")
+check(fresh.active!.nextExerciseIndex == 0,"segunda série mantém o mesmo exercício")
+check(fresh.recordGuidedSet(exerciseID:initialExercise.id,setID:initialExercise.sets[1].id,load:20,reps:8,rir:2) && fresh.active!.nextExerciseIndex == 1,"sequência avança após todas as séries do exercício")
+let resumed = try JSONDecoder().decode(AppData.self,from:JSONEncoder().encode(fresh))
+check(resumed.active!.completedSets == 2 && resumed.active!.nextExerciseIndex == 1,"retomada preserva o próximo passo e as séries")
+fresh.active!.exercises[1].pain = true
+let painful = fresh.active!.exercises[1]
+check(!fresh.recordGuidedSet(exerciseID:painful.id,setID:painful.sets[0].id,load:20,reps:8,rir:2),"modo guiado bloqueia registro sobre dor")
+check(fresh.active!.nextExerciseIndex == 2,"movimento interrompido não é sugerido novamente")
+var legacySession = Coach.makeSession(plans[0],data:AppData(),checkIn:CheckIn())
+legacySession.exercises[0].sets = (0..<2).map { _ in SetRecord() }
+check(legacySession.exercises[0].prescription.targetReps == 8 && legacySession.nextExerciseIndex == 0,"sessão antiga vazia ganha orientação sem apagar dados")
+var paused = data
+paused.sessions = [sample(20)]
+check(Coach.makeSession(plans[0],data:paused,checkIn:CheckIn()).exercises[0].sets[0].load == nil,"não reaplica carga antiga após pausa prolongada")
+paused.sessions = [sample(2)]; paused.sessions[0].exercises[0].pain = true
+check(Coach.makeSession(plans[0],data:paused,checkIn:CheckIn()).exercises[0].sets[0].load == nil,"não reaplica referência de exercício com dor")
 print("\(checks) verificações passaram.")

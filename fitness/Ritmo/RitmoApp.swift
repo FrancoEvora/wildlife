@@ -77,7 +77,7 @@ struct TodayView: View {
                         Text(next.name).font(.system(size:31,weight:.bold,design:.rounded))
                         Text(next.subtitle).foregroundStyle(.secondary)
                         HStack { Label("\(next.exercises.count) exercícios",systemImage:"dumbbell"); Spacer(); Label("~\(store.data.profile.minutes) min",systemImage:"clock") }.font(.subheadline)
-                        Button { selected = next } label: { Text("Preparar treino").font(.headline).frame(maxWidth:.infinity).padding(.vertical,9) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.readFailed)
+                        Button { selected = next } label: { Text("Começar treino com a Arisa").font(.headline).frame(maxWidth:.infinity).padding(.vertical,9) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.readFailed)
                     }.panel()
                 } else {
                     VStack(alignment:.leading,spacing:10) { Text("Sua ficha começa aqui").font(.title2.bold()); Text("Complete sua avaliação ou cadastre uma ficha na aba Ficha.").foregroundStyle(.secondary); Button("Abrir avaliação") { profile = true } }.panel()
@@ -91,7 +91,7 @@ struct TodayView: View {
         }.background(Style.background)
         .toolbar(.hidden,for:.navigationBar)
         .sheet(item:$selected) { r in CheckInView(routine:r) { training = true } }
-        .sheet(isPresented:$training) { ActiveWorkoutView() }
+        .fullScreenCover(isPresented:$training) { ActiveWorkoutView() }
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
     }
     private func stat(_ value: String,_ label: String) -> some View { VStack(alignment:.leading,spacing:5) { Text(value).font(.title.bold()).foregroundStyle(Style.green); Text(label).font(.subheadline).foregroundStyle(.secondary) }.panel() }
@@ -101,7 +101,7 @@ struct PlanView: View {
     @EnvironmentObject var store: TrainingStore
     var body: some View {
         List {
-            Section { Text("Sua ficha é editável. Ajuste exercícios, séries, repetições e intervalos com orientação. Cargas ficam no registro de cada sessão.").font(.subheadline).foregroundStyle(.secondary) }
+            Section { Text("Sua ficha foi montada pela Arisa. Os exercícios já estão na ordem de execução, com séries, metas de repetições e descansos. Ao começar, siga uma série por vez.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(store.data.routines) { r in NavigationLink { RoutineView(id:r.id) } label: { VStack(alignment:.leading,spacing:6) { Text(r.name).font(.headline); Text("\(r.exercises.count) exercícios · \(r.exercises.reduce(0) { $0+$1.sets }) séries").foregroundStyle(.secondary) } } }
             Section {
                 Button { store.data.routines.append(Routine(name:"Meu treino",subtitle:"Ficha personalizada",exercises:[])); store.save() } label: { Label("Criar treino",systemImage:"plus") }.disabled(store.readFailed)
@@ -140,7 +140,7 @@ struct RoutineView: View {
         .toolbar { EditButton() }
         .sheet(isPresented:$add) { ExercisePicker { exercise in if let i = index { store.data.routines[i].exercises.append(Prescription(exercise:exercise)); store.save() } } }
         .sheet(item:$edit) { p in PrescriptionEditor(initial:p) { updated in if let i = index, let j = store.data.routines[i].exercises.firstIndex(where:{ $0.id == p.id }) { store.data.routines[i].exercises[j] = updated; store.save() } } }
-        .sheet(isPresented:$training) { ActiveWorkoutView() }
+        .fullScreenCover(isPresented:$training) { ActiveWorkoutView() }
         .confirmationDialog("Excluir este treino da ficha?",isPresented:$remove,titleVisibility:.visible) { Button("Excluir treino",role:.destructive) { store.data.routines.removeAll { $0.id == id }; store.save(); dismiss() } } message: { Text("O histórico das sessões será mantido.") }
     }
 }

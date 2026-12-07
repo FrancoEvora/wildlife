@@ -47,10 +47,20 @@ struct ActiveWorkoutView: View {
                             Text("\(active.completedSets) de \(active.exercises.flatMap(\.sets).count) séries concluídas").foregroundStyle(.secondary)
                             ProgressView(value:Double(active.completedSets),total:Double(max(1,active.exercises.flatMap(\.sets).count)))
                         }
-                        WatchLiveCard()
                         if store.data.restUntil != nil { RestCard() }
-                        Text("Informe kg e repetições, avalie quantas repetições ainda conseguiria fazer e marque a série. Use 0 kg para peso corporal.").font(.subheadline).foregroundStyle(.secondary)
-                        ForEach(active.exercises.indices,id:\.self) { i in ExerciseSessionCard(index:i) }
+                        if active.exercises.contains(where:{ $0.pain }) {
+                            Label("Há exercício interrompido por dor. Não retome esse movimento sem avaliação.",systemImage:"hand.raised").font(.subheadline).foregroundStyle(.orange)
+                        }
+                        if let i = active.nextExerciseIndex {
+                            GuidedExerciseCard(index:i)
+                        } else {
+                            Label(active.exercises.contains(where:{ $0.pain }) ? "Revise as séries realizadas antes de salvar" : "Treino realizado · salve sua sessão",systemImage:"checkmark.circle.fill").font(.title2.bold()).foregroundStyle(Style.green).panel()
+                        }
+                        SessionOutline(session:active)
+                        DisclosureGroup("Ver ou ajustar registros") {
+                            ForEach(active.exercises.indices,id:\.self) { i in ExerciseSessionCard(index:i) }
+                        }.font(.subheadline)
+                        WatchLiveCard()
                         TextField("Anotações do treino",text:Binding(get:{ store.data.active?.note ?? "" },set:{ store.data.active?.note = $0; store.save() }),axis:.vertical).padding().background(Style.panel,in:RoundedRectangle(cornerRadius:16))
                         Button { finish = true } label: { Text("Concluir e salvar treino").font(.headline).frame(maxWidth:.infinity).padding(.vertical,10) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(active.completedSets == 0)
                         Button("Descartar sessão",role:.destructive) { discard = true }.frame(maxWidth:.infinity)

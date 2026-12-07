@@ -54,7 +54,7 @@ struct ProfileView: View {
             if step == 0 {
                 Section("Sobre você") {
                     TextField("Como quer ser chamado?",text:$profile.name).textContentType(.givenName).accessibilityIdentifier("assessment-name")
-                    HStack { Text("Idade"); Spacer(); TextField("Anos",value:$profile.age,format:.number).keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityIdentifier("assessment-age") }
+                    HStack { Text("Idade"); Spacer(); TextField("Anos",text:Binding(get:{ profile.age == 0 ? "" : String(profile.age) },set:{ profile.age = Int($0.filter(\.isNumber)) ?? 0 })).keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityIdentifier("assessment-age") }
                     Picker("Experiência",selection:$profile.experience) { Text("Começando ou retornando").tag("Começando ou retornando"); Text("Treino com regularidade").tag("Treino com regularidade") }
                 }
                 Section("Seu objetivo") { Text("Ganhar massa muscular e reduzir gordura"); Text("A ficha prioriza treino de força e constância. Resultados também dependem da alimentação e da recuperação.").font(.subheadline).foregroundStyle(.secondary) }
@@ -124,7 +124,7 @@ struct ProfileView: View {
                             }
                         }.panel()
                     }
-                    VStack(alignment:.leading,spacing:10) { Text("A primeira carga").font(.headline); Text("Comece leve e registre a carga que permite executar a faixa de repetições com controle e cerca de 2–3 repetições de sobra. A Arisa usará seus registros para orientar as próximas sessões; o peso inicial não é calculado por idade ou peso corporal.").foregroundStyle(.secondary) }.panel()
+                    VStack(alignment:.leading,spacing:10) { Text("A primeira carga").font(.headline); Text("Na primeira série de cada exercício, a Arisa explica como encontrar uma carga confortável. Registre os kg usados uma vez; as séries seguintes reutilizam essa referência. Sua meta de repetições e o descanso já estão definidos.").foregroundStyle(.secondary) }.panel()
                     Text("Consulte as imagens antes de cada movimento e peça orientação presencial ao aprender um exercício. Interrompa se houver dor ou mal-estar.").font(.caption).foregroundStyle(.secondary)
                 } else {
                     VStack(alignment:.leading,spacing:14) {

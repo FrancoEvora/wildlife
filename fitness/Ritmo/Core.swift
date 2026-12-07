@@ -75,6 +75,8 @@ struct Prescription: Codable, Identifiable, Equatable {
     var upper = 12
     var rest = 90
     var increment: Double = 1
+    // A visible target is a prescription, never an automatically completed set.
+    var targetReps: Int { lower }
 }
 struct Routine: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -119,6 +121,7 @@ struct Session: Codable, Identifiable, Equatable {
     var completedSets: Int { exercises.flatMap(\.sets).filter { $0.done && $0.valid }.count }
     var volume: Double { exercises.flatMap(\.sets).filter { $0.done && $0.valid }.reduce(0) { $0 + ($1.load ?? 0) * Double($1.reps ?? 0) } }
     var minutes: Int { max(1, Int((ended ?? Date()).timeIntervalSince(started) / 60)) }
+    var nextExerciseIndex: Int? { exercises.firstIndex { !$0.pain && $0.sets.contains { !$0.done } } }
 }
 struct Measurement: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -139,15 +142,29 @@ struct AppData: Codable, Equatable {
 
 enum WatchRecordResult: Equatable { case applied(Int), alreadySaved, rejected }
 extension AppData {
+    @discardableResult mutating func recordGuidedSet(exerciseID: UUID, setID: UUID, load: Double, reps: Int, rir: Int?) -> Bool {
+        guard var s = active, !s.checkIn.pain, !s.checkIn.alarm,
+              let i = s.exercises.firstIndex(where: { $0.id == exerciseID }), !s.exercises[i].pain,
+              let j = s.exercises[i].sets.firstIndex(where: { $0.id == setID }), !s.exercises[i].sets[j].done else { return false }
+        var entry = s.exercises[i].sets[j]
+        entry.load = load; entry.reps = reps; entry.rir = rir
+        guard entry.valid else { return false }
+        entry.done = true
+        s.exercises[i].sets[j] = entry
+        // The user's actual load becomes the reference for the remaining sets only.
+        for k in s.exercises[i].sets.indices where k > j && !s.exercises[i].sets[k].done {
+            s.exercises[i].sets[k].load = load
+        }
+        active = s
+        return true
+    }
     mutating func recordFromWatch(_ a: WatchSetAction) -> WatchRecordResult {
         guard var s = active, s.id == a.sessionID,
               let i = s.exercises.firstIndex(where:{ $0.id == a.exerciseID }),
               let j = s.exercises[i].sets.firstIndex(where:{ $0.id == a.setID }),
               !s.exercises[i].pain, !s.checkIn.pain, !s.checkIn.alarm else { return .rejected }
         if s.exercises[i].sets[j].done { return .alreadySaved }
-        var record = s.exercises[i].sets[j]; record.load = a.load; record.reps = a.reps; record.rir = a.rir
-        guard record.valid else { return .rejected }
-        record.done = true; s.exercises[i].sets[j] = record; active = s
+        guard recordGuidedSet(exerciseID:a.exerciseID,setID:a.setID,load:a.load,reps:a.reps,rir:a.rir) else { return .rejected }
         return .applied(s.exercises[i].prescription.rest)
     }
 }
@@ -223,7 +240,9 @@ enum Coach {
             var prescription = p
             if checkIn.light { prescription.sets = max(1,p.sets-1) }
             // Carry past load as reference, never silently apply a recommended increase.
-            let prior = records(p.exercise.id,data.sessions).first?.1.sets.last(where: { $0.done && $0.valid })?.load
+            let previous = records(p.exercise.id,data.sessions).first
+            let reusable = previous.map { !$0.1.pain && !$0.0.checkIn.pain && !$0.0.checkIn.alarm && Date().timeIntervalSince($0.0.started) <= 14*86400 } ?? false
+            let prior = p.exercise.equipment == "Peso corporal" ? 0 : (reusable ? previous?.1.sets.last(where: { $0.done && $0.valid })?.load : nil)
             return ExerciseRecord(prescription:prescription,sets:(0..<prescription.sets).map { _ in SetRecord(load:prior) })
         })
     }

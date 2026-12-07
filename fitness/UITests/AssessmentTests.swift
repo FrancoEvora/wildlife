@@ -6,8 +6,9 @@ final class AssessmentTests: XCTestCase {
         let name = app.textFields["assessment-name"]
         XCTAssertTrue(name.waitForExistence(timeout:30))
         name.tap(); name.typeText("Teste")
+        app.buttons["assessment-keyboard-done"].tap()
         let age = app.textFields["assessment-age"]
-        age.tap(); age.typeText(XCUIKeyboardKey.delete.rawValue + "40")
+        age.tap(); age.typeText("40")
         if app.buttons["assessment-keyboard-done"].exists { app.buttons["assessment-keyboard-done"].tap() }
         func tap(_ id:String) {
             let button = app.buttons[id]
@@ -28,9 +29,24 @@ final class AssessmentTests: XCTestCase {
         for _ in 0..<4 { if start.isHittable { break }; app.swipeUp() }
         start.tap()
         XCTAssertTrue(app.buttons["Salvar e sair"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["guided-target"].waitForExistence(timeout:10))
+        XCTAssertEqual(app.staticTexts["guided-target"].label,"Faça 8 repetições")
         let active = XCTAttachment(screenshot:app.screenshot()); active.name = "Primeiro treino iniciado"; active.lifetime = .keepAlways; add(active)
+        tap("guided-record")
+        let load = app.textFields["guided-load"]
+        XCTAssertTrue(load.waitForExistence(timeout:10))
+        XCTAssertFalse(app.buttons["guided-confirm"].isEnabled)
+        load.tap(); load.typeText("20")
+        app.buttons["guided-keyboard-done"].tap()
+        tap("guided-confirm")
+        XCTAssertTrue(app.staticTexts["guided-position"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["guided-position"].label.contains("Série 2 de 2"))
+        let recorded = XCTAttachment(screenshot:app.screenshot()); recorded.name = "Série registrada e descanso"; recorded.lifetime = .keepAlways; add(recorded)
         app.buttons["Salvar e sair"].tap()
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["Continuar treino"].waitForExistence(timeout:15))
+        app.buttons["Continuar treino"].tap()
+        XCTAssertTrue(app.staticTexts["guided-position"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["guided-position"].label.contains("Série 2 de 2"))
     }
 }

@@ -1,3 +1,14 @@
+# Ritmo 1.2
+
+- Treino guiado com exercício atual, imagem, instruções, série e meta de repetições visíveis.
+- Separação explícita entre meta prescrita e resultado realizado: nenhuma série é registrada automaticamente.
+- Confirmação de série com a meta preenchida, descanso e avanço automático pela ficha.
+- Carga informada na primeira série é reutilizada nas próximas, sem inventar peso inicial.
+- Sessões já iniciadas abrem no novo modo sem apagar respostas, ficha ou histórico.
+- Tela de treino em tela cheia e ficha completa disponível durante a sessão.
+- Watch: verifica pareamento e instalação antes de sincronizar, sem confundir conexão pendente com falha no treino.
+- Correção do foco de teclado no teste da avaliação; teste percorre geração, registro, descanso e retomada.
+
 # Ritmo 1.1
 
 - Avaliação guiada em três etapas dentro do aplicativo.
