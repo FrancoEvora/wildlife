@@ -1,0 +1,85 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UserNotifications
+
+@MainActor final class TrainingStore: ObservableObject {
+    @Published var data = AppData()
+    @Published var error: String? = nil
+    @Published var readFailed = false
+    private let url: URL
+    init() {
+        url = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Ritmo/data.json")
+        guard FileManager.default.fileExists(atPath:url.path) else { return }
+        do {
+            let decoded = try JSONDecoder().decode(AppData.self,from:Data(contentsOf:url))
+            guard Coach.validate(decoded) else { throw CocoaError(.fileReadCorruptFile) }
+            data = decoded
+        } catch {
+            readFailed = true
+            self.error = "Não foi possível ler seus registros. O arquivo original foi preservado. Restaure uma cópia válida em Ajustes antes de continuar."
+        }
+    }
+    func save() {
+        guard !readFailed else { return }
+        do { try write(data) } catch { self.error = "Não foi possível salvar: \(error.localizedDescription). Exporte uma cópia antes de fechar o app." }
+    }
+    private func write(_ value: AppData) throws {
+        let encoded = try JSONEncoder().encode(value)
+        try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
+        try encoded.write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+    }
+    func restore(_ value: AppData) throws {
+        guard Coach.validate(value) else { throw CocoaError(.fileReadCorruptFile) }
+        try write(value)
+        data = value; readFailed = false; error = nil
+    }
+    func configure(_ profile: Profile) {
+        guard !readFailed else { return }
+        data.profile = profile
+        data.routines = Coach.generate(profile)
+        data.planCreated = Date()
+        save()
+    }
+    func start(_ routine: Routine, _ check: CheckIn) {
+        guard data.active == nil, !readFailed, !check.alarm, !check.pain, !routine.exercises.isEmpty else { return }
+        data.active = Coach.makeSession(routine,data:data,checkIn:check); save()
+    }
+    func finish() {
+        guard var s = data.active, s.completedSets > 0 else { return }
+        s.ended = Date(); data.sessions.append(s); data.active = nil; stopRest(); save()
+    }
+    func rest(_ seconds: Int) {
+        let until = Date().addingTimeInterval(Double(seconds))
+        data.restUntil = until; save()
+        let content = UNMutableNotificationContent()
+        content.title = "Descanso concluído"
+        content.body = "Reavalie sua disposição antes da próxima série."
+        content.sound = .default
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers:["ritmo-rest"])
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized else { return }
+            center.add(UNNotificationRequest(identifier:"ritmo-rest",content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:Double(seconds),repeats:false)))
+        }
+    }
+    func stopRest() {
+        data.restUntil = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:["ritmo-rest"])
+        save()
+    }
+    func export() -> BackupDocument { BackupDocument(bytes:(try? JSONEncoder().encode(data)) ?? Data()) }
+    var planText: String {
+        let rows = data.routines.map { r in
+            "\(r.name)\n" + r.exercises.map { p in "• \(p.exercise.name): \(p.sets) × \(p.lower)–\(p.upper) repetições · \(p.rest)s de descanso\n  \(p.exercise.cue)" }.joined(separator:"\n")
+        }.joined(separator:"\n\n")
+        return "RITMO · Ficha de treino\nObjetivo: ganhar massa muscular e reduzir gordura\n\n\(rows)\n\nFicha inicial sugerida para revisão profissional. Cargas definidas pela execução e pelos registros, nunca pelo peso corporal. Interrompa exercícios dolorosos."
+    }
+}
+
+struct BackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var bytes: Data
+    init(bytes: Data) { self.bytes = bytes }
+    init(configuration: ReadConfiguration) throws { bytes = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:bytes) }
+}

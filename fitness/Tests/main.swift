@@ -1,0 +1,65 @@
+import Foundation
+
+var checks = 0
+func check(_ condition: @autoclosure ()->Bool, _ message: String) { checks += 1; if !condition() { fatalError("FAIL: \(message)") }; print("PASS: \(message)") }
+var profile = Profile(name:"Teste",age:40,days:3,minutes:45,restriction:"Não",ready:true)
+var data = AppData(profile:profile)
+let plans = Coach.generate(profile)
+check(plans.count == 3,"3 sessões de corpo inteiro")
+check(plans.allSatisfy { !$0.exercises.isEmpty && $0.exercises.allSatisfy { $0.sets == 2 } },"volume inicial conservador")
+profile.days = 4
+check(Coach.generate(profile).count == 4,"4 sessões superiores/inferiores")
+profile.equipment = "Halteres e banco"
+check(Coach.generate(profile).flatMap(\.exercises).allSatisfy { $0.exercise.equipment != "Máquina" },"disponibilidade de equipamento respeitada")
+profile.restriction = "Sim"
+check(Coach.generate(profile).isEmpty,"restrição impede geração automática")
+profile.restriction = "Não informado"
+check(Coach.generate(profile).isEmpty,"avaliação incompleta não gera ficha")
+data.routines = plans
+let p = plans[0].exercises[0]
+check(Coach.advice(p,data:data).suggested == nil,"sem carga inicial inventada")
+func sample(_ daysAgo: Double) -> Session {
+    var s = Coach.makeSession(plans[0],data:data,checkIn:CheckIn())
+    s.started = Date().addingTimeInterval(-daysAgo*86400); s.ended = s.started.addingTimeInterval(2400)
+    for i in s.exercises.indices { for j in s.exercises[i].sets.indices { s.exercises[i].sets[j] = SetRecord(load:40,reps:12,rir:2,done:true) } }
+    return s
+}
+data.sessions = [sample(5),sample(2)]
+check(Coach.advice(p,data:data).suggested == 41 && Coach.advice(p,data:data).kind == "increase","duas sessões consistentes permitem pequeno incremento")
+data.sessions[0].started = data.sessions[1].started.addingTimeInterval(-60)
+check(Coach.advice(p,data:data).kind != "increase","duas sessões no mesmo dia não habilitam progressão")
+data.sessions[0].started = Date().addingTimeInterval(-5*86400)
+data.sessions[1].exercises[0].sets[0].rir = nil
+check(Coach.advice(p,data:data).kind != "increase","esforço desconhecido impede progressão")
+data.sessions[1].exercises[0].sets[0].rir = 2
+data.sessions[1].exercises[0].sets[0].done = false
+check(Coach.advice(p,data:data).kind != "increase","sessão incompleta impede progressão")
+data.sessions[1].exercises[0].sets[0].done = true
+data.sessions[1].exercises[0].pain = true
+check(Coach.advice(p,data:data).kind == "stop","dor bloqueia recomendação")
+data.sessions[1].exercises[0].pain = false
+check(Coach.advice(p,data:data,checkIn:CheckIn(energy:1)).kind != "increase","fadiga não permite progressão")
+check(Coach.advice(p,data:data,checkIn:CheckIn(alarm:true)).kind == "stop","sintomas de alerta interrompem orientação")
+var high = p; high.increment = 10
+check(Coach.advice(high,data:data).kind != "increase","incremento excessivo é rejeitado")
+data.sessions[1].started = Date().addingTimeInterval(-20*86400)
+data.sessions[0].started = Date().addingTimeInterval(-22*86400)
+check(Coach.advice(p,data:data).kind == "caution","retorno após pausa não progride automaticamente")
+data.sessions = [sample(5),sample(2)]
+let active = Coach.makeSession(plans[0],data:data,checkIn:CheckIn())
+check(active.exercises[0].sets[0].load == 40,"sugestão não é aplicada sem escolha")
+let light = Coach.makeSession(plans[0],data:data,checkIn:CheckIn(energy:1))
+check(light.exercises[0].sets.count == 1,"sessão leve reduz volume")
+check(Coach.next(data)?.id == plans[1].id,"rotação avança pelo histórico")
+check(SetRecord(load:-1,reps:10,done:true).valid == false,"carga negativa rejeitada")
+check(SetRecord(load:0,reps:10,done:true).valid,"peso corporal aceita zero kg")
+check(SetRecord(load:20,reps:0,done:true).valid == false,"zero repetições rejeitado")
+data.active = active
+let bytes = try JSONEncoder().encode(data)
+let restored = try JSONDecoder().decode(AppData.self,from:bytes)
+check(restored == data && Coach.validate(restored),"backup preserva ficha, histórico e sessão ativa")
+var malformed = data; malformed.schema = 2
+check(!Coach.validate(malformed),"versão de backup desconhecida rejeitada")
+malformed = data; malformed.routines[0].exercises[0].sets = 0
+check(!Coach.validate(malformed),"ficha inválida rejeitada")
+print("\(checks) verificações passaram.")

@@ -1,0 +1,4 @@
+build/
+*.xcodeproj/
+Ritmo/Assets.xcassets/
+.DS_Store

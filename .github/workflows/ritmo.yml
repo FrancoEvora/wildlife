@@ -1,0 +1,54 @@
+name: Ritmo iPhone
+on:
+  push:
+    branches: [codex/ritmo-v1]
+    paths: ['fitness/**', '.github/workflows/ritmo.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ritmo-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: fitness
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar regras e persistencia
+        run: |
+          swiftc Ritmo/Core.swift Tests/main.swift -o /tmp/ritmo-tests
+          /tmp/ritmo-tests
+      - name: Gerar projeto
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          swift Scripts/icon.swift
+          xcodegen generate
+      - name: Compilar para iPhone
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build 2>&1 | tee build/logs/build.log
+      - name: Empacotar IPA
+        run: |
+          set -euo pipefail
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/Ritmo.app build/ipa/Payload/
+          cd build/ipa
+          /usr/bin/zip -qr ../Ritmo-1.0.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ritmo-iPhone
+          path: fitness/build/Ritmo-1.0.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ritmo-build-log
+          path: fitness/build/logs/*.log
+          if-no-files-found: ignore
