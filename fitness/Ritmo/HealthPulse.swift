@@ -50,7 +50,10 @@ import HealthKit
                 let manual = sample.metadata?[HKMetadataKeyWasUserEntered] as? Bool == true
                 let name = sample.sourceRevision.source.name
                 let source = manual ? "\(name) · registro manual" : (isWatch ? "Apple Watch · \(name)" : name)
-                return PulseReading(bpm:sample.quantity.doubleValue(for:HKUnit.count().unitDivided(by:.minute())),date:sample.endDate,source:source,origin:.health)
+                let discrete = sample as? HKDiscreteQuantitySample
+                let quantity = discrete?.mostRecentQuantity ?? sample.quantity
+                let measuredAt = discrete?.mostRecentQuantityDateInterval.end ?? sample.endDate
+                return PulseReading(bpm:quantity.doubleValue(for:HKUnit.count().unitDivided(by:.minute())),date:measuredAt,source:source,origin:.health)
             }
             Task { @MainActor in
                 guard let self, self.generation == token, self.enabled else { return }
@@ -81,7 +84,7 @@ struct PulseValueView: View {
                 }
             } else {
                 Text("Sem leitura disponível").font(.headline).foregroundStyle(.secondary).accessibilityIdentifier("pulse-empty")
-                if live != nil { Text("O Watch parou de transmitir. Aguardando nova leitura.").font(.caption).foregroundStyle(.secondary) }
+                if live != nil { Text("Sem medição recente do Watch. Aguardando nova leitura.").font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
