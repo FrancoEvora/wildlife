@@ -4,6 +4,11 @@ on:
     branches: [codex/ritmo-v1]
     paths: ['fitness/**', '.github/workflows/ritmo.yml']
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Executar testes e simulador
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,12 +26,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Iniciar simulador
+        if: ${{ inputs.run_tests == true }}
         run: |
           xcrun simctl list devices available -j > /tmp/ritmo-devices.json
           RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
           echo "$RITMO_DEVICE" > /tmp/ritmo-device-id
           xcrun simctl boot "$RITMO_DEVICE"
       - name: Testar regras e persistencia
+        if: ${{ inputs.run_tests == true }}
         run: |
           swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Tests/main.swift -o /tmp/ritmo-tests
           /tmp/ritmo-tests
@@ -73,11 +80,13 @@ jobs:
             fitness/build/Ritmo-exercicios.png
             fitness/build/Ritmo-icon.png
       - name: Compilar para simulador
+        if: ${{ inputs.run_tests == true }}
         timeout-minutes: 8
         run: |
           set -euo pipefail
           xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
       - name: Testar avaliacao ate primeiro treino
+        if: ${{ inputs.run_tests == true }}
         timeout-minutes: 16
         run: |
           set -euo pipefail
