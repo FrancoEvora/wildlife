@@ -14,6 +14,7 @@ struct WildlifeToolsView: View {
             Section("Fotografar") {
                 NavigationLink { CameraRemoteView() } label: { tool("Controle remoto R5", "Live View, disparo, foco, vídeo, timelapse e HDR", "camera.shutter.button.fill") }
                 NavigationLink { CameraControlsView(address: address, profile: profile).navigationTitle("Câmera") } label: { tool("Controles da câmera", "Consultar, preparar e aplicar ajustes", "camera.aperture") }
+                NavigationLink { CameraLensPresetsView() } label: { tool("Presets por lente", "Salvar e recuperar configurações da R5 por equipamento", "camera.filters") }
                 NavigationLink { PhotographyAssistantView() } label: { tool("Assistente fotográfico", "Orientações para seu assunto e equipamento", "viewfinder") }
                 NavigationLink { SoundSettingsView().navigationTitle("Som do obturador") } label: { tool("Som do obturador", "Beeps e rajadas", "speaker.wave.2") }
             }

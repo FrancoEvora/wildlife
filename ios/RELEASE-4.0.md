@@ -29,3 +29,5 @@ Referências:
 - [Canon CCAPI Function List](https://developercommunity.usa.canon.com/s/article/CCAPI-Function-List)
 - [Canon Camera API Package](https://asia.canon/en/campaign/developerresources/cap)
 - [SDK CCAPI versão atual](https://asia.canon/en/campaign/developerresources/sdk)
+
+- **Presets por lente:** em Ferramentas → Presets por lente, leia as configurações atuais da R5 e salve um nome por lente. Os valores ficam apenas no iPhone. Para preparar uma lente cadastrada, faça uma nova leitura da câmera, selecione o preset e revise cada ajuste; não há aplicação automática. Valores antigos indisponíveis no modo atual são ignorados com aviso.

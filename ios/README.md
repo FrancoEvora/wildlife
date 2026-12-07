@@ -204,3 +204,5 @@ Os cálculos são estimativas, não substituem exposímetro calibrado ou testes 
 Nova central em **Ferramentas → Controle remoto R5**, com Live View JPEG, disparo, AF, deslocamento de foco, vídeo, intervalômetro, detector simples de movimento e HDR de três exposições. Inclui ajustes avançados adicionais na tela de controles e editor de qualidade RAW/JPEG quando a estrutura de opções é anunciada pela Canon.
 
 O monitoramento sonoro deve ser pausado antes do controle remoto para preservar a latência do obturador. As ações são condicionadas aos métodos e URLs anunciados pela R5 e não dispensam testes físicos. Consulte [RELEASE-4.0.md](RELEASE-4.0.md) para o manual, limitações e validações.
+
+**Presets por lente (v4.0):** a aba Ferramentas inclui cadastro de presets por lente com valores lidos diretamente da R5. O aplicativo só prepara valores presentes na tabela de capacidades atual e exige confirmação de aplicação. Consulte o guia de v4.0.

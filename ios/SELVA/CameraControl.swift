@@ -173,6 +173,36 @@ struct CameraProfileChange: Identifiable, Equatable {
     var to: String
 }
 
+struct CameraLensPreset: Codable, Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var name: String
+    var lens: String
+    var created = Date()
+    var values: [String: String]
+}
+
+/// A saved lens preset never writes directly to the camera. All values are
+/// re-resolved against current CCAPI ability tokens before user review.
+func stageCameraLensPreset(_ preset: CameraLensPreset, settings: [CameraSetting]) -> CameraProfileStageReport {
+    var selected = Dictionary(uniqueKeysWithValues: settings.map { ($0.id, $0.value) })
+    var changes: [CameraProfileChange] = []
+    var skipped: [String] = []
+    for (id, requested) in preset.values.sorted(by: { $0.key < $1.key }) {
+        if let setting = settings.first(where: { $0.id == id }),
+           let allowed = resolveProfileValue(requested, for: setting) {
+            selected[id] = allowed
+            if !cameraSettingValuesEquivalent(setting.value, allowed, id: id) {
+                changes.append(CameraProfileChange(id: id, title: setting.title,
+                                                   from: setting.value, to: allowed))
+            }
+        } else {
+            skipped.append(id + ": o valor gravado não está disponível no modo atual.")
+        }
+    }
+    return CameraProfileStageReport(profile: preset.name, selectedValues: selected,
+                                    selected: cameraOrderedChanges(changes), skipped: skipped)
+}
+
 struct CameraProfileStageReport: Equatable {
     var profile: String
     var selectedValues: [String: String]
@@ -406,6 +436,21 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
         else { status = "Perfil preparado. Revise as \(pendingCount) alterações antes de aplicar na câmera." }
         return report
     }
+    @discardableResult func stageLensPreset(_ preset: CameraLensPreset) -> CameraProfileStageReport {
+        guard !busy, !CameraSession.shared.active, !settings.isEmpty else {
+            let message = "Consulte os controles da câmera antes de carregar um preset de lente."
+            status = message
+            return CameraProfileStageReport(profile: preset.name, selectedValues: selectedValues,
+                                            selected: [], skipped: [message])
+        }
+        let draft = stageCameraLensPreset(preset, settings: settings)
+        selectedValues = draft.selectedValues
+        results = draft.skipped
+        status = draft.selected.isEmpty ? "Nenhum ajuste pendente para este preset." :
+            "\(draft.selected.count) ajustes preparados para conferência. Nada foi enviado à Canon."
+        return draft
+    }
+
     /// Selects only exact/semantically equivalent tokens announced by CCAPI.
     /// Leaves applying all changes to the existing reviewed, read-back-verified flow.
     func stageMeterExposure(_ proposal: MeterExposureSuggestion) {

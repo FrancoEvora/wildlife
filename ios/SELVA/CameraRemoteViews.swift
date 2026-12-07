@@ -187,6 +187,11 @@ struct CameraRemoteView: View {
                     Label("Formato RAW e JPEG", systemImage: "photo.stack")
                 }
                 NavigationLink {
+                    CameraLensPresetsView()
+                } label: {
+                    Label("Presets por lente", systemImage: "camera.filters")
+                }
+                NavigationLink {
                     CameraHDRView()
                 } label: {
                     Label("Bracketing HDR de 3 exposições", systemImage: "square.3.layers.3d")
