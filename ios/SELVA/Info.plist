@@ -50,7 +50,7 @@
 		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>O Wildlife usa a rede local para monitorar disparos, aplicar os ajustes que você selecionar e transferir fotografias da sua câmera Canon.</string>
+	<string>O Wildlife usa a rede local para monitorar e disparar a Canon, exibir Live View, ajustar foco e exposição, iniciar/parar vídeo e transferir fotografias conforme seu comando.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Registra sua trilha e a localização aproximada de fotos e ocorrências quando você inicia uma trilha ou solicita a posição. A trilha pode continuar com a tela bloqueada até você encerrá-la.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

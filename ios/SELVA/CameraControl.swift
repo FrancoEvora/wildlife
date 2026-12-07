@@ -290,6 +290,21 @@ final class CameraTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendab
         do { try Self.validate(response, data: nil); return temporary }
         catch { try? FileManager.default.removeItem(at: temporary); throw error }
     }
+    /// Reads only an advertised JPEG Live View frame; excludes arbitrary camera URLs.
+    /// A temporary file bounds the decoded payload before it is loaded into memory.
+    func jpeg(_ path: String) async throws -> Data {
+        let (temporary, response) = try await session.download(from: cameraURL(path, base: base))
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try Self.validate(response, data: nil)
+        let attributes = try FileManager.default.attributesOfItem(atPath: temporary.path)
+        guard let bytes = attributes[.size] as? NSNumber, bytes.intValue > 4,
+              bytes.intValue <= 8 * 1024 * 1024 else { throw CameraAPIError.invalidResponse }
+        let data = try Data(contentsOf: temporary, options: .mappedIfSafe)
+        guard data.starts(with: [0xff, 0xd8, 0xff]), data.suffix(2).elementsEqual([0xff, 0xd9]) else {
+            throw CameraAPIError.invalidResponse
+        }
+        return data
+    }
     private static func validate(_ response: URLResponse, data: Data?) throws {
         guard let http = response as? HTTPURLResponse else { throw CameraAPIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {

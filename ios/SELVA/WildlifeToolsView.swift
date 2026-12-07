@@ -12,6 +12,7 @@ struct WildlifeToolsView: View {
                 }.padding(.vertical, 6)
             }
             Section("Fotografar") {
+                NavigationLink { CameraRemoteView() } label: { tool("Controle remoto R5", "Live View, disparo, foco, vídeo, timelapse e HDR", "camera.shutter.button.fill") }
                 NavigationLink { CameraControlsView(address: address, profile: profile).navigationTitle("Câmera") } label: { tool("Controles da câmera", "Consultar, preparar e aplicar ajustes", "camera.aperture") }
                 NavigationLink { PhotographyAssistantView() } label: { tool("Assistente fotográfico", "Orientações para seu assunto e equipamento", "viewfinder") }
                 NavigationLink { SoundSettingsView().navigationTitle("Som do obturador") } label: { tool("Som do obturador", "Beeps e rajadas", "speaker.wave.2") }
@@ -33,7 +34,7 @@ struct WildlifeToolsView: View {
                 NavigationLink { FieldStatisticsView() } label: { tool("Estatísticas de campo", "Histórico mensal e relatório anual", "chart.xyaxis.line") }
             }
             Section {
-                Text("WILDLIFE 3.0").font(.caption.monospaced().bold())
+                Text("WILDLIFE 4.0").font(.caption.monospaced().bold())
                 Text("Trilhas, caderno, medições e cálculos astronômicos ficam no iPhone. Mapas de fundo, consulta taxonômica e previsão do tempo dependem de conexão. Fotografias da câmera precisam de cópia local ou prévia guardada para abrir sem ela.")
                     .font(.caption).foregroundStyle(.secondary)
             }

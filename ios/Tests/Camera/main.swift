@@ -26,6 +26,16 @@ let iso = "/ccapi/ver100/shooting/settings/iso"
 let newerISO = "/ccapi/ver130/shooting/settings/iso"
 let capabilities = cameraCapabilities(["ver100": [["path": iso, "get": true, "put": false], ["url": base.absoluteString + newerISO, "get": true, "put": true], ["path": "https://external.example/ccapi/ver100/shooting/settings/iso", "get": true, "put": true]]], base: base)
 assert(capabilities.count == 2 && capabilities.first?.path == newerISO)
+let controlPath = "/ccapi/ver130/shooting/control/shutterbutton"
+let multiMethod = cameraCapabilities(["path": controlPath, "post": true, "get": false,
+    "delete": true], base: base)
+assert(multiMethod.count == 1 && multiMethod[0].post && multiMethod[0].delete && !multiMethod[0].put)
+let mergedMethods = cameraCapabilities(["paths": [
+    ["path": controlPath, "post": true],
+    ["path": controlPath, "delete": true],
+    ["path": controlPath, "get": true]]], base: base)
+assert(mergedMethods.count == 1 && mergedMethods[0].post && mergedMethods[0].delete && mergedMethods[0].get)
+
 let writable = CCAPICapability(path: iso, get: true, put: true)
 let readonly = CCAPICapability(path: iso, get: true, put: false)
 let response: [String: Any] = ["value": "2500", "ability": ["auto", "100", "2500"]]
