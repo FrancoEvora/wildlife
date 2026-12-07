@@ -58,7 +58,7 @@ struct ExerciseGuideView: View {
                     VStack(alignment:.leading,spacing:5) {
                         Text("Ilustrações: Bryl Lim / Workout Guide e Everkinetic / Greg Priday. PNGs originais, sem alterações.").font(.caption).foregroundStyle(.secondary)
                         Link("Licença CC BY-SA 4.0",destination:URL(string:"https://creativecommons.org/licenses/by-sa/4.0/")!).font(.caption)
-                        Link("Fontes e créditos",destination:URL(string:"https://github.com/bryllim/workout-guide/blob/main/ATTRIBUTION.md")!).font(.caption)
+                        Link("Fontes e créditos",destination:URL(string:exercise.id == "pullover" ? "https://github.com/everkinetic/data/blob/master/README.md" : "https://github.com/bryllim/workout-guide/blob/aac599224bb9780305239607ef98540b7e0ce389/ATTRIBUTION.md")!).font(.caption)
                     }
                 }.padding(20)
             }.background(Style.background).navigationTitle("Arisa explica").navigationBarTitleDisplayMode(.inline)

@@ -61,10 +61,13 @@ import HealthKit
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) { Task { @MainActor in self.refreshStatus() } }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String:Any], replyHandler: @escaping ([String:Any])->Void) {
         Task { @MainActor in
-            guard let store = self.store else { replyHandler(["ok":false,"message":"Abra o aplicativo no iPhone."]); return }
+            guard let store = self.store, !store.readFailed else { replyHandler(["ok":false,"message":"Abra o aplicativo no iPhone."]); return }
             if let bytes = message["action"] as? Data, let a = try? JSONDecoder().decode(WatchSetAction.self,from:bytes) {
+                let previous = store.data
                 switch store.data.recordFromWatch(a) {
-                case .applied(let rest): store.rest(rest); replyHandler(["ok":true,"message":"Série salva no iPhone."])
+                case .applied(let rest):
+                    if store.rest(rest) { replyHandler(["ok":true,"message":"Série salva no iPhone."]) }
+                    else { store.data = previous; self.publish(previous); replyHandler(["ok":false,"message":"Não foi possível salvar. Confira o iPhone antes de continuar."]) }
                 case .alreadySaved: replyHandler(["ok":true,"message":"Série já registrada."])
                 case .rejected: replyHandler(["ok":false,"message":"Confira os dados e a sessão no iPhone."]); self.publish(store.data)
                 }

@@ -1500,5 +1500,17 @@
         "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
       }
     }
-  ]
+  ],
+  "additionalSource": {
+    "exercise": "pullover",
+    "creator": "Everkinetic / Greg Priday",
+    "repository": "https://github.com/everkinetic/data",
+    "commit": "446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6",
+    "files": [
+      "dist/png/0046-relaxation.png",
+      "dist/png/0046-tension.png"
+    ],
+    "license": "CC BY-SA 4.0",
+    "modifications": "None"
+  }
 }

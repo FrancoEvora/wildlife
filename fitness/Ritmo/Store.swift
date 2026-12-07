@@ -19,9 +19,10 @@ import UserNotifications
             self.error = "Não foi possível ler seus registros. O arquivo original foi preservado. Restaure uma cópia válida em Ajustes antes de continuar."
         }
     }
-    func save() {
-        guard !readFailed else { return }
-        do { try write(data); WatchBridge.shared.publish(data) } catch { self.error = "Não foi possível salvar: \(error.localizedDescription). Exporte uma cópia antes de fechar o app." }
+    @discardableResult func save() -> Bool {
+        guard !readFailed else { return false }
+        do { try write(data); WatchBridge.shared.publish(data); return true }
+        catch { self.error = "Não foi possível salvar: \(error.localizedDescription). Exporte uma cópia antes de fechar o app."; return false }
     }
     private func write(_ value: AppData) throws {
         let encoded = try JSONEncoder().encode(value)
@@ -31,7 +32,7 @@ import UserNotifications
     func restore(_ value: AppData) throws {
         guard Coach.validate(value) else { throw CocoaError(.fileReadCorruptFile) }
         try write(value)
-        data = value; readFailed = false; error = nil
+        data = value; readFailed = false; error = nil; WatchBridge.shared.publish(data)
     }
     func configure(_ profile: Profile) {
         guard !readFailed else { return }
@@ -48,9 +49,10 @@ import UserNotifications
         guard var s = data.active, s.completedSets > 0 else { return }
         s.ended = Date(); data.sessions.append(s); data.active = nil; stopRest(); save()
     }
-    func rest(_ seconds: Int) {
+    @discardableResult func rest(_ seconds: Int) -> Bool {
         let until = Date().addingTimeInterval(Double(seconds))
-        data.restUntil = until; save()
+        data.restUntil = until
+        guard save() else { return false }
         let content = UNMutableNotificationContent()
         content.title = "Descanso concluído"
         content.body = "Reavalie sua disposição antes da próxima série."
@@ -61,6 +63,7 @@ import UserNotifications
             guard settings.authorizationStatus == .authorized else { return }
             center.add(UNNotificationRequest(identifier:"ritmo-rest",content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:Double(seconds),repeats:false)))
         }
+        return true
     }
     func stopRest() {
         data.restUntil = nil

@@ -29,6 +29,7 @@ jobs:
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           swift Scripts/icon.swift
           python3 Scripts/download-artwork.py
+          swift Scripts/artwork-sheet.swift
           xcodegen generate
       - name: Compilar para iPhone
         run: |
@@ -60,6 +61,7 @@ jobs:
           path: fitness/build/Ritmo-1.0.ipa
           if-no-files-found: error
       - name: Verificar abertura no simulador
+        timeout-minutes: 8
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -76,7 +78,9 @@ jobs:
         if: always()
         with:
           name: Ritmo-preview
-          path: fitness/build/Ritmo-inicial.png
+          path: |
+            fitness/build/Ritmo-inicial.png
+            fitness/build/Ritmo-exercicios.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
