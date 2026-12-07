@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
@@ -60,8 +60,19 @@ jobs:
           name: Ritmo-iPhone
           path: fitness/build/Ritmo-1.0.ipa
           if-no-files-found: error
-      - name: Verificar abertura no simulador
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ritmo-artwork
+          path: |
+            fitness/build/Ritmo-exercicios.png
+            fitness/build/Ritmo-icon.png
+      - name: Compilar para simulador
         timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
+      - name: Verificar abertura no simulador
+        timeout-minutes: 10
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -69,8 +80,7 @@ jobs:
           RITMO_DEVICE=$(python3 -c 'import json; d=json.load(open("/tmp/ritmo-devices.json")); print(next(x["udid"] for k,v in d["devices"].items() if "iOS-26" in k for x in v if "iPhone" in x["name"]))')
           xcrun simctl boot "$RITMO_DEVICE"
           xcrun simctl bootstatus "$RITMO_DEVICE" -b
-          xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Debug -destination "id=$RITMO_DEVICE" CODE_SIGNING_ALLOWED=NO -derivedDataPath simbuild build > build/logs/simulator.log 2>&1
-          xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Debug-iphonesimulator/Ritmo.app
+          xcrun simctl install "$RITMO_DEVICE" simbuild/Build/Products/Release-iphonesimulator/Ritmo.app
           xcrun simctl launch "$RITMO_DEVICE" br.com.ritmo.personal
           sleep 5
           xcrun simctl io "$RITMO_DEVICE" screenshot build/Ritmo-inicial.png
