@@ -47,6 +47,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/Ritmo.app build/ipa/Payload/
+          bash Scripts/prepare-sideload.sh build/ipa/Payload/Ritmo.app
           python3 - <<'PYVERIFY'
           import plistlib
           from pathlib import Path

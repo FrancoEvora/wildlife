@@ -2,6 +2,8 @@
 
 Fluxo padrão de validação: testes de regras, compilação iPhone/Watch e teste de interface no simulador.
 
+- Empacotamento preserva e verifica o entitlement HealthKit de ambos os aplicativos; a instalação ainda requer assinatura e perfil Apple compatíveis.
+
 - Consulta de frequência cardíaca pelo HealthKit no iPhone, sem depender do app Ritmo no Watch.
 - Solicitação explícita de leitura; sem gravar dados cardíacos no Saúde ou em backups do Ritmo.
 - Cartão de pulsação na tela Hoje e no treino, com origem e horário da medição.
