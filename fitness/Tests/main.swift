@@ -5,7 +5,7 @@ func check(_ condition: @autoclosure ()->Bool, _ message: String) { checks += 1;
 var profile = Profile(name:"Teste",age:40,days:3,minutes:45,restriction:"Não",ready:true,screeningAlarm:"Não")
 var data = AppData(profile:profile)
 let plans = Coach.generate(profile)
-check(plans.count == 3,"3 sessões de corpo inteiro")
+check(plans.count == 3,"3 sessões com distribuição superior/inferior/corpo inteiro")
 check(plans.allSatisfy { !$0.exercises.isEmpty && $0.exercises.allSatisfy { $0.sets == 2 } },"volume inicial conservador")
 profile.days = 4
 check(Coach.generate(profile).count == 4,"4 sessões superiores/inferiores")
@@ -154,7 +154,7 @@ check(minimalGymPlans.count == 3,"três aparelhos confirmados permitem ficha sem
 let allowedGymIDs = GymCatalog.availableIDs(gymProfile.gym!)
 check(minimalGymPlans.flatMap(\.exercises).allSatisfy { allowedGymIDs.contains($0.exercise.id) },"ficha usa somente aparelhos e recursos confirmados")
 check(minimalGymPlans.allSatisfy { Set($0.exercises.map { $0.exercise.id }).count == $0.exercises.count },"alternativas não duplicam aparelho dentro da sessão")
-check(minimalGymPlans.allSatisfy { $0.exercises.contains { $0.exercise.id == "tg-chest-incline" } },"Chest Incline confirmado entra nas sessões de corpo inteiro")
+check(minimalGymPlans.filter { $0.exercises.contains { $0.exercise.id == "tg-chest-incline" } }.count == 2,"Chest Incline confirmado aparece duas vezes na semana de três sessões")
 check(minimalGymPlans.flatMap(\.exercises).allSatisfy { $0.exercise.equipment != "Halteres" },"halteres não confirmados ficam fora da ficha")
 check(!Catalog.available(for:gymProfile).contains { $0.id == "tg-lat" || $0.id == "chest" },"catálogo filtrado não sugere aparelho desconhecido nem variante genérica")
 check(Catalog.alternatives(Catalog.get("tg-chest-incline"),profile:gymProfile).isEmpty,"troca equivalente respeita inventário")
@@ -175,7 +175,7 @@ gymProfile.restriction = "Não"; gymProfile.screeningAlarm = "Sim"
 check(Coach.generate(gymProfile).isEmpty,"equipamento confirmado não contorna sintomas de alerta")
 gymProfile.screeningAlarm = "Não"
 var gymData = data; gymData.profile = gymProfile
-let machineSession = Coach.makeSession(minimalGymPlans[0],data:gymData,checkIn:CheckIn())
+let machineSession = Coach.makeSession(minimalGymPlans[1],data:gymData,checkIn:CheckIn())
 check(machineSession.exercises.first { $0.prescription.exercise.id == "tg-legpress" }!.sets.allSatisfy { $0.load == nil },"carga do leg press genérico não migra para outra máquina")
 check(Coach.advice(Prescription(exercise:Catalog.get("tg-legpress")),data:gymData).suggested == nil,"histórico genérico não recomenda peso na Selection")
 let gymRestored = try JSONDecoder().decode(AppData.self,from:JSONEncoder().encode(gymData))
@@ -197,4 +197,80 @@ progressionData.sessions = [2.0,4.0].map { days in
 check(Coach.advice(tgPrescription,data:progressionData).kind != "increase","sem incremento confirmado não recomenda aumento mesmo com bom histórico")
 tgPrescription.increment = 1
 check(Coach.advice(tgPrescription,data:progressionData).suggested == 41,"incremento confirmado habilita regra existente de progressão")
+
+var mixed = Profile(name:"Teste",age:40,restriction:"Não",ready:true,screeningAlarm:"Não")
+mixed.equipment = GymEquipment.label; mixed.gym = GymEquipment(machines:GymCatalog.exercises.map(\.id),dumbbells:true,bench:true)
+let split = Coach.generate(mixed)
+check(split.map(\.name) == ["A · Superiores","B · Inferiores","C · Corpo inteiro"],"três dias têm funções distintas, sem três fichas de corpo inteiro")
+let legPatterns: Set<String> = ["agachar","quadril","flexionar","estender","panturrilha"]
+check(split[0].exercises.allSatisfy { !legPatterns.contains($0.exercise.pattern) },"dia de superiores não repete pernas")
+check(split[1].exercises.allSatisfy { legPatterns.contains($0.exercise.pattern) || $0.exercise.pattern == "core" },"dia de inferiores não repete peito e costas")
+check(split[2].exercises.contains { legPatterns.contains($0.exercise.pattern) } && split[2].exercises.contains { $0.exercise.pattern == "empurrar" },"corpo inteiro oferece segunda exposição semanal")
+check(split[0].exercises.first?.exercise.id != split[2].exercises.first?.exercise.id && split[0].exercises.first?.upper != split[2].exercises.first?.upper,"sessão C muda ênfase e prescrição, não apenas o título")
+var allInventories = true
+for mask in 0..<(1 << GymCatalog.exercises.count) {
+    let ids = GymCatalog.exercises.enumerated().filter { mask & (1 << $0.offset) != 0 }.map { $0.element.id }
+    mixed.gym = GymEquipment(machines:ids)
+    guard mixed.gym!.readyForPlan else { continue }
+    for days in 2...4 {
+        mixed.days = days
+        let generated = Coach.generate(mixed)
+        let signatures = generated.map { r in r.exercises.map { "\($0.exercise.id):\($0.sets):\($0.lower):\($0.upper)" }.sorted().joined(separator:"|") }
+        let allowed = GymCatalog.availableIDs(mixed.gym!)
+        allInventories = allInventories && generated.count == days && Set(signatures).count == days && generated.allSatisfy { !$0.exercises.isEmpty && Set($0.exercises.map { $0.exercise.id }).count == $0.exercises.count && $0.exercises.allSatisfy { allowed.contains($0.exercise.id) } }
+    }
+}
+check(allInventories,"todos os inventários válidos produzem sessões distintas, sem máquinas inventadas ou duplicadas")
+mixed.days = 3; mixed.minutes = 45; mixed.gym = GymEquipment(machines:["tg-chest-incline","tg-legpress","tg-row"])
+mixed.cardio = CardioPreferences(activities:[.bike,.walk])
+let combined = Coach.generate(mixed)
+check(combined.allSatisfy { $0.cardio != nil } && combined[0].cardio?.activity == .bike && combined[1].cardio?.activity == .walk,"aeróbicos alternam somente atividades confirmadas")
+check(combined.allSatisfy { ($0.cardio?.minutes ?? 0) == 10 && $0.cardio!.easy },"início de aeróbicos é curto e leve")
+check(CardioCoach.separatePlans(mixed).isEmpty,"aeróbico após força não acrescenta dias sem escolha")
+mixed.minutes = 30
+check(Coach.generate(mixed).allSatisfy { $0.exercises.count <= 3 && $0.cardio?.minutes == 10 },"trinta minutos reservam tempo para força e aeróbico")
+mixed.cardio?.placement = .separate
+check(Coach.generate(mixed).allSatisfy { $0.cardio == nil } && CardioCoach.separatePlans(mixed).count == 2,"dias separados não duplicam aeróbico após força")
+check(mixed.weeklyOutline.contains("terça e sábado"),"aeróbicos separados entram na semana com recuperação")
+mixed.cardio?.activities = []
+check(!mixed.assessmentComplete && Coach.generate(mixed).isEmpty && CardioCoach.separatePlans(mixed).isEmpty,"atividade não confirmada bloqueia geração incompleta")
+mixed.cardio = CardioPreferences(activities:[.bike])
+let bike = CardioCoach.prescription(mixed,index:0,separate:false)!
+check(bike.warmup + bike.mainMinutes + bike.cooldown == bike.minutes,"fases somam o tempo total do aeróbico")
+check(bike.phase(at:0).contains("Aquecimento") && bike.phase(at:180).contains("Parte principal") && bike.phase(at:480).contains("Desaceleração"),"cronômetro muda a orientação na fase correta")
+let moment = Date(timeIntervalSince1970:1_800_000_000)
+var cardioData = AppData(profile:mixed,routines:Coach.generate(mixed))
+check(!cardioData.beginCardio(bike,check:CheckIn(pain:true),now:moment) && !cardioData.beginCardio(bike,check:CheckIn(alarm:true),now:moment),"dor e sintomas impedem iniciar aeróbico")
+var unconfirmed = bike; unconfirmed.activity = .elliptical
+check(!cardioData.beginCardio(unconfirmed,check:CheckIn(),now:moment),"não inicia aparelho aeróbico não confirmado")
+check(cardioData.beginCardio(bike,check:CheckIn(),now:moment),"atividade confirmada inicia registro separado")
+check(!cardioData.beginCardio(bike,check:CheckIn(),now:moment),"não inicia dois cronômetros simultâneos")
+cardioData.activeCardio?.pause(at:moment.addingTimeInterval(60))
+check(cardioData.activeCardio?.elapsed(at:moment.addingTimeInterval(180)) == 60,"pausa não soma tempo parado")
+cardioData.activeCardio?.resume(at:moment.addingTimeInterval(180))
+let cardioRestored = try JSONDecoder().decode(AppData.self,from:JSONEncoder().encode(cardioData))
+check(cardioRestored == cardioData && Coach.validate(cardioRestored) && cardioRestored.activeCardio?.elapsed(at:moment.addingTimeInterval(240)) == 120,"backup e retomada preservam tempo ativo sem contar a pausa")
+check(!cardioData.finishCardio(effort:11,note:"",now:moment.addingTimeInterval(240)),"esforço fora da escala é rejeitado")
+check(!cardioData.finishCardio(effort:3,note:"",actualSeconds:300,now:moment.addingTimeInterval(240)),"correção de duração não inventa minutos além do cronômetro")
+check(cardioData.finishCardio(effort:3,note:"Confortável",actualSeconds:100,now:moment.addingTimeInterval(240)),"tempo real corrigido e esforço ficam no histórico")
+check(cardioData.cardioSessions?.first?.accumulated == 100 && cardioData.sessions.isEmpty && cardioData.activeCardio == nil,"minutos reais não viram meta cumprida nem sessão de força")
+check(CardioCoach.weeklySeconds(cardioData,now:moment.addingTimeInterval(300)) == 100,"resumo semanal usa tempo realizado")
+check(!cardioData.finishCardio(effort:3,note:"",now:moment.addingTimeInterval(300)),"salvar duas vezes não duplica atividade")
+cardioData.active = Coach.makeSession(cardioData.routines[0],data:cardioData,checkIn:CheckIn())
+check(!cardioData.beginCardio(bike,check:CheckIn(),now:moment),"musculação ativa impede segundo treino simultâneo")
+cardioData.active = nil
+check(cardioData.beginCardio(bike,check:CheckIn(energy:1),now:moment) && cardioData.activeCardio!.plan.easy && cardioData.activeCardio!.plan.minutes <= 10,"baixa disposição reduz o aeróbico")
+cardioData.activeCardio?.pause(at:moment.addingTimeInterval(15)); cardioData.activeCardio?.discomfort = true
+cardioData.activeCardio?.resume(at:moment.addingTimeInterval(30))
+check(cardioData.activeCardio?.runningSince == nil,"dor impede retomar cronômetro para cumprir meta")
+var oldDataJSON = try JSONSerialization.jsonObject(with:JSONEncoder().encode(data)) as! [String:Any]
+for key in ["planRevision","cardioSessions","activeCardio","pendingCardio"] { oldDataJSON.removeValue(forKey:key) }
+var oldProfileJSON = oldDataJSON["profile"] as! [String:Any]; oldProfileJSON.removeValue(forKey:"cardio"); oldDataJSON["profile"] = oldProfileJSON
+let migrated15 = try JSONDecoder().decode(AppData.self,from:JSONSerialization.data(withJSONObject:oldDataJSON))
+check(Coach.validate(migrated15) && migrated15.sessions == data.sessions && migrated15.profile.cardio == nil,"atualização preserva histórico da 1.4 sem presumir aeróbicos antigos")
+var badCardio = cardioData; badCardio.activeCardio?.accumulated = .nan
+check(!Coach.validate(badCardio),"backup rejeita duração não finita")
+check(HealthAccessIssue.missingEntitlement("Missing com.apple.developer.healthkit entitlement."),"diagnóstico reconhece exatamente o erro do iPhone")
+check(!HealthAccessIssue.missingEntitlement("No data available") && !HealthAccessIssue.missingEntitlement("Authorization denied"),"ausência de dados ou permissão não é confundida com assinatura")
 print("\(checks) verificações passaram.")
+

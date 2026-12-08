@@ -22,6 +22,7 @@ struct ProgressViewScreen: View {
                         Text("Maior carga registrada em cada sessão, com a mesma convenção de peso e aparelho. Não representa uma medida direta de hipertrofia.").font(.caption).foregroundStyle(.secondary)
                     }.panel()
                 }
+                CardioHistoryView()
                 VStack(alignment:.leading,spacing:12) {
                     HStack { Text("Peso e cintura").font(.headline); Spacer(); Button("Registrar",systemImage:"plus") { measurement = true } }
                     if store.data.measurements.isEmpty { Text("Opcional. Use condições semelhantes ao medir.").foregroundStyle(.secondary) }
@@ -108,10 +109,11 @@ struct SettingsView: View {
             Section("Como o Ritmo recomenda") {
                 Text("A ficha é gerada por regras locais com base em experiência, tempo e equipamentos. As sugestões de carga consideram duas sessões completas, repetições de sobra e ausência de dor. Não há aumento automático.")
                 Text("O chat usa a IA local da Apple quando disponível. Suas respostas são orientações de apoio e podem errar; não alteram a ficha automaticamente.")
+                Link("Referência: intensidade dos aeróbicos · CDC",destination:URL(string:"https://www.cdc.gov/physical-activity-basics/measuring/index.html")!)
                 Link("Referência: treinamento de força · ACSM 2026",destination:URL(string:"https://acsm.org/resistance-training-guidelines-update-2026/")!)
                 Text("As regras específicas do aplicativo são escolhas conservadoras de implementação, não um protocolo validado pela ACSM. Valide sua ficha com um profissional de educação física.").font(.caption).foregroundStyle(.secondary)
             }
-            Section { Text("Ritmo 1.4 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
+            Section { Text("Ritmo 1.5 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
         }.navigationTitle("Ajustes")
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
         .sheet(isPresented:$gym) { GymSetupView(initial:store.data.profile.gym) }

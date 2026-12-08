@@ -1,3 +1,21 @@
+# Ritmo 1.5
+
+Atualização com musculação e atividades aeróbicas. No iPhone, abra **Hoje → Reorganizar ficha e incluir aeróbicos** (ou **Ficha → Reorganizar ficha com a Arisa**), revise os aparelhos, marque as atividades e aplique a avaliação. O histórico é preservado; sessões ativas precisam ser finalizadas antes da alteração.
+
+Com três dias de musculação: A superiores, B inferiores, C corpo inteiro. Com dois dias: corpo inteiro com ênfases distintas. Com quatro: superiores/inferiores alternados, com segunda passagem diferente. Repetições de bases são intencionais, mas sessões não se limitam a renomear ou reordenar a mesma prescrição.
+
+Aeróbicos disponíveis: caminhada ao ar livre, caminhada na esteira, bike indoor e elíptico, somente após confirmação. Início conservador por tempo e percepção de esforço, sem zonas cardíacas estimadas. A preferência após musculação reserva tempo dentro da sessão; dias separados acrescentam duas atividades na semana. O cronômetro e o histórico são próprios e não contam como séries de força. O registro é local; para gravar no Apple Saúde, use o app Treino da Apple no relógio.
+
+## HealthKit e instalação
+
+O IPA solicita HealthKit e sua assinatura preparatória preserva o entitlement. O Sideloadly assina novamente: apenas o IPA original passar nos testes não comprova que a instalação final conserva essa autorização. `Missing com.apple.developer.healthkit entitlement` exige corrigir a assinatura/perfil final, não repetir autorização no Saúde. A tela **Batimentos e Saúde → Diagnóstico e instalação do HealthKit** explica os requisitos e fornece a configuração. Segundo o changelog oficial do Sideloadly, entitlements personalizados são recurso de Patreon para Apple Developer Program. Não há garantia de leitura com conta gratuita ou de instalação do companion pela mesma rota.
+
+Referências: https://sideloadly.io/changelog ; https://developer.apple.com/documentation/healthkit/setting-up-healthkit ; https://www.cdc.gov/physical-activity-basics/measuring/index.html ; https://acsm.org/resistance-training-guidelines-update-2026/
+
+Os intervalos exatos e a divisão são decisões de implementação, não um protocolo validado para o usuário. O app preserva avaliação de saúde, check-in e interrupção por sintomas. Os testes em simulador não validam sensores, permissões concedidas no dispositivo ou assinatura de terceiros.
+
+---
+
 # Ritmo 1.4 — personal virtual para iPhone
 
 Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: `br.com.ritmo.personal`.

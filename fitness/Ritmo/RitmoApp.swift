@@ -65,6 +65,13 @@ struct TodayView: View {
                     stat("\(store.data.sessions.count)","sessões registradas")
                 }
                 AdviceCard(advice:Coach.summary(store.data))
+                if store.data.planRevision != StrengthPlanner.revision || store.data.profile.cardio == nil {
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("Uma semana mais completa").font(.headline)
+                        Text("Reorganize as sessões de força e escolha caminhada, bike indoor, esteira ou elíptico. Seu histórico será preservado.").font(.subheadline).foregroundStyle(.secondary)
+                        Button("Reorganizar ficha e incluir aeróbicos") { profile = true }.accessibilityIdentifier("today-update-plan")
+                    }.panel()
+                }
                 VStack(alignment:.leading,spacing:10) {
                     Label("Sua academia · Technogym Selection",systemImage:"dumbbell.fill").font(.headline)
                     Text(store.data.profile.usesTechnogym ? "Sua ficha usa os aparelhos que você confirmou." : "Identifiquei o Chest Incline na sua foto. Confirme os demais aparelhos para eu adaptar sua ficha.").font(.subheadline).foregroundStyle(.secondary)
@@ -82,12 +89,18 @@ struct TodayView: View {
                         Text("PRÓXIMA SESSÃO").font(.caption.bold()).tracking(2).foregroundStyle(Style.green)
                         Text(next.name).font(.system(size:31,weight:.bold,design:.rounded))
                         Text(next.subtitle).foregroundStyle(.secondary)
+                        if let cardio = next.cardio { CardioPlanSummary(plan:cardio) }
                         HStack { Label("\(next.exercises.count) exercícios",systemImage:"dumbbell"); Spacer(); Label("Até \(store.data.profile.minutes) min",systemImage:"clock") }.font(.subheadline)
-                        Button { selected = next } label: { Text("Começar treino com a Arisa").font(.headline).frame(maxWidth:.infinity).padding(.vertical,9) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.readFailed)
+                        Button { selected = next } label: { Text("Começar treino com a Arisa").font(.headline).frame(maxWidth:.infinity).padding(.vertical,9) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.readFailed || store.data.activeCardio != nil)
                     }.panel()
                 } else {
                     VStack(alignment:.leading,spacing:10) { Text("Sua ficha começa aqui").font(.title2.bold()); Text("Complete sua avaliação ou cadastre uma ficha na aba Ficha.").foregroundStyle(.secondary); Button("Abrir avaliação") { profile = true } }.panel()
                 }
+                VStack(alignment:.leading,spacing:12) {
+                    Label("Aeróbicos",systemImage:"figure.indoor.cycle").font(.headline)
+                    Text("\(number(CardioCoach.weeklySeconds(store.data)/60)) minutos registrados nesta semana").font(.subheadline).foregroundStyle(.secondary)
+                    NavigationLink(store.data.activeCardio != nil ? "Continuar aeróbico" : "Caminhada, bike e outras atividades") { CardioHubView() }.accessibilityIdentifier("today-cardio")
+                }.panel()
                 PulseCard()
                 VStack(alignment:.leading,spacing:12) {
                     Label("Antes de começar",systemImage:"figure.walk").font(.headline)
@@ -99,7 +112,7 @@ struct TodayView: View {
         .toolbar(.hidden,for:.navigationBar)
         .sheet(item:$selected) { r in CheckInView(routine:r) { training = true } }
         .fullScreenCover(isPresented:$training) { ActiveWorkoutView() }
-        .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
+        .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile,startAt:1) }
         .sheet(isPresented:$gym) { GymSetupView(initial:store.data.profile.gym) }
     }
     private func stat(_ value: String,_ label: String) -> some View { VStack(alignment:.leading,spacing:5) { Text(value).font(.title.bold()).foregroundStyle(Style.green); Text(label).font(.subheadline).foregroundStyle(.secondary) }.panel() }
@@ -107,15 +120,23 @@ struct TodayView: View {
 
 struct PlanView: View {
     @EnvironmentObject var store: TrainingStore
+    @State private var assessment = false
     var body: some View {
         List {
             Section { Text("Sua ficha foi montada pela Arisa. Os exercícios já estão na ordem de execução, com séries, metas de repetições e descansos. Ao começar, siga uma série por vez.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(store.data.routines) { r in NavigationLink { RoutineView(id:r.id) } label: { VStack(alignment:.leading,spacing:6) { Text(r.name).font(.headline); Text("\(r.exercises.count) exercícios · \(r.exercises.reduce(0) { $0+$1.sets }) séries").foregroundStyle(.secondary) } } }
+            Section("Semana e aeróbicos") {
+                Text(store.data.profile.weeklyOutline)
+                ForEach(CardioCoach.separatePlans(store.data.profile)) { CardioPlanSummary(plan:$0) }
+                NavigationLink("Abrir atividades aeróbicas") { CardioHubView() }
+                Button("Reorganizar ficha com a Arisa") { assessment = true }.accessibilityIdentifier("plan-reorganize")
+            }
             Section {
                 Button { store.data.routines.append(Routine(name:"Meu treino",subtitle:"Ficha personalizada",exercises:[])); store.save() } label: { Label("Criar treino",systemImage:"plus") }.disabled(store.readFailed)
                 ShareLink(item:store.planText) { Label("Compartilhar ficha",systemImage:"square.and.arrow.up") }.disabled(store.data.routines.isEmpty)
             }
         }.navigationTitle("Minha ficha")
+        .sheet(isPresented:$assessment) { ProfileView(initial:store.data.profile,startAt:1) }
     }
 }
 struct RoutineView: View {
@@ -133,13 +154,15 @@ struct RoutineView: View {
             if let i = index {
                 List {
                     Section("Nome do treino") { TextField("Nome",text:$store.data.routines[i].name).onChange(of:store.data.routines[i].name) { _,_ in store.save() } }
+                    Text(store.data.routines[i].subtitle).font(.subheadline).foregroundStyle(.secondary)
                     Section("Exercícios · toque para ajustar") {
                         ForEach(store.data.routines[i].exercises) { p in
                             Button { edit = p } label: { VStack(alignment:.leading,spacing:6) { Text(p.exercise.name).foregroundStyle(.primary).font(.headline); Text("\(p.sets) × \(p.lower)–\(p.upper) · \(p.rest)s · \(p.exercise.group)").font(.subheadline).foregroundStyle(.secondary) } }
                         }.onDelete { set in store.data.routines[i].exercises.remove(atOffsets:set); store.save() }.onMove { from,to in store.data.routines[i].exercises.move(fromOffsets:from,toOffset:to); store.save() }
                         Button("Adicionar exercício",systemImage:"plus") { add = true }
                     }
-                    Section { Button("Preparar este treino") { check = true }.disabled(store.data.routines[i].exercises.isEmpty || store.data.active != nil); Button("Excluir treino",role:.destructive) { remove = true } }
+                    if let cardio = store.data.routines[i].cardio { Section("Após a musculação") { CardioPlanSummary(plan:cardio) } }
+                    Section { Button("Preparar este treino") { check = true }.disabled(store.data.routines[i].exercises.isEmpty || store.data.active != nil || store.data.activeCardio != nil); Button("Excluir treino",role:.destructive) { remove = true } }
                 }
                 .sheet(isPresented:$check) { CheckInView(routine:store.data.routines[i]) { training = true } }
             } else { ContentUnavailableView("Treino removido",systemImage:"list.bullet") }

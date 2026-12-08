@@ -1,6 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import UserNotifications
+@preconcurrency import UserNotifications
 
 @MainActor final class TrainingStore: ObservableObject {
     @Published var data = AppData()
@@ -35,17 +35,17 @@ import UserNotifications
         data = value; readFailed = false; error = nil; WatchBridge.shared.publish(data)
     }
     @discardableResult func configure(_ profile: Profile) -> Bool {
-        guard !readFailed, data.active == nil, profile.assessmentComplete else { return false }
+        guard !readFailed, data.active == nil, data.activeCardio == nil, profile.assessmentComplete else { return false }
         let previous = data
         data.profile = profile
-        if profile.eligible { data.routines = Coach.generate(profile) }
+        if profile.eligible { data.routines = Coach.generate(profile); data.planRevision = StrengthPlanner.revision; data.pendingCardio = nil }
         data.planCreated = Date()
         if save() { return true }
         data = previous
         return false
     }
     func start(_ routine: Routine, _ check: CheckIn) {
-        guard data.active == nil, !readFailed, !check.alarm, !check.pain, !routine.exercises.isEmpty else { return }
+        guard data.active == nil, data.activeCardio == nil, !readFailed, !check.alarm, !check.pain, !routine.exercises.isEmpty else { return }
         data.active = Coach.makeSession(routine,data:data,checkIn:check); save()
     }
     @discardableResult func completeGuidedSet(exerciseID: UUID, setID: UUID, load: Double, reps: Int, rir: Int?) -> Bool {
@@ -58,7 +58,11 @@ import UserNotifications
     }
     func finish() {
         guard var s = data.active, s.completedSets > 0 else { return }
-        s.ended = Date(); data.sessions.append(s); data.active = nil; stopRest(); save()
+        s.ended = Date()
+        if !s.checkIn.pain && !s.checkIn.alarm && !s.exercises.contains(where:{ $0.pain }) {
+            data.pendingCardio = data.routines.first(where:{ $0.id == s.routineID })?.cardio
+        } else { data.pendingCardio = nil }
+        data.sessions.append(s); data.active = nil; stopRest(); save()
     }
     @discardableResult func rest(_ seconds: Int) -> Bool {
         let until = Date().addingTimeInterval(Double(seconds))
@@ -84,9 +88,9 @@ import UserNotifications
     func export() -> BackupDocument { BackupDocument(bytes:(try? JSONEncoder().encode(data)) ?? Data()) }
     var planText: String {
         let rows = data.routines.map { r in
-            "\(r.name)\n" + r.exercises.map { p in "• \(p.exercise.name): \(p.sets) × \(p.lower)–\(p.upper) repetições · \(p.rest)s de descanso\n  \(p.exercise.cue)" }.joined(separator:"\n")
+            "\(r.name) · \(r.subtitle)\n" + r.exercises.map { p in "• \(p.exercise.name): \(p.sets) × \(p.lower)–\(p.upper) repetições · \(p.rest)s de descanso\n  \(p.exercise.cue)" }.joined(separator:"\n") + (r.cardio.map { "\nAeróbico: \($0.activity.name) · \($0.minutes) min\n\($0.outline)\n\($0.intensity)" } ?? "")
         }.joined(separator:"\n\n")
-        return "RITMO · Ficha de treino\nObjetivo: ganhar massa muscular e reduzir gordura\n\n\(rows)\n\nFicha inicial sugerida para revisão profissional. Cargas definidas pela execução e pelos registros, nunca pelo peso corporal. Interrompa exercícios dolorosos."
+        return "RITMO · Ficha de treino\nObjetivo: ganhar massa muscular e reduzir gordura\n\(data.profile.weeklyOutline)\n\n\(rows)\n\n\(CardioCoach.separatePlans(data.profile).map { "Aeróbico: \($0.activity.name) · \($0.minutes) min · \($0.outline)" }.joined(separator:"\n"))\n\nFicha inicial sugerida para revisão profissional. Cargas definidas pela execução e pelos registros, nunca pelo peso corporal. Interrompa exercícios dolorosos."
     }
 }
 

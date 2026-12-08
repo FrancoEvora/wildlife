@@ -42,40 +42,10 @@ enum GymCatalog {
         return ids
     }
     static func generate(_ p: Profile, gym: GymEquipment) -> [Routine] {
-        guard p.eligible, gym.readyForPlan else { return [] }
-        let available = availableIDs(gym)
-        let sets = p.experience == "Treino com regularidade" && p.minutes >= 45 ? 3 : 2
-        func choose(_ candidates: [String]) -> String? { candidates.first(where:available.contains) }
-        let choices: [String:[String]] = [
-            "legs":["tg-legpress","goblet"], "push":["tg-chest-incline","tg-chest","dbpress","inclinepush"],
-            "flat":["tg-chest","tg-chest-incline","dbpress","inclinepush"],
-            "row":["tg-row","dbrow","tg-lat","tg-traction"], "pull":["tg-lat","tg-traction","tg-row","dbrow"],
-            "curlleg":["tg-legcurl","rdl","bridge"], "hip":["hip","bridge"],
-            "shoulders":["tg-shoulder","dbshoulder"], "lateral":["lateral"],
-            "biceps":["curl"], "triceps":["dbtriceps"], "extension":["tg-legextension"]
-        ]
-        func routine(_ name: String, _ subtitle: String, _ slots: [String], fallback: [String]) -> Routine {
-            let limit = p.minutes <= 30 ? 4 : (p.minutes >= 60 ? 7 : 6)
-            var ids: [String] = []
-            for slot in slots + fallback {
-                if let id = choose(choices[slot] ?? [slot]), !ids.contains(id) { ids.append(id) }
-            }
-            return Routine(name:name,subtitle:"Technogym Selection · \(subtitle)",exercises:ids.prefix(limit).map { id in
-                let e = Catalog.get(id)
-                return Prescription(exercise:e,sets:sets,lower:e.pattern == "core" ? 6 : 8,upper:e.pattern == "core" ? 10 : 12,rest:e.pattern == "core" ? 60 : 90,increment:e.isTechnogym ? 0 : 1)
-            })
-        }
-        if p.days == 4 {
-            return [routine("A · Superiores","Peito, costas e ombros",["push","row","pull","shoulders","biceps","triceps"],fallback:["deadbug"]),
-                    routine("B · Inferiores","Pernas, glúteos e abdômen",["legs","curlleg","hip","extension","calf","deadbug"],fallback:[]),
-                    routine("C · Superiores","Segunda sessão de superiores",["row","flat","shoulders","pull","triceps","biceps"],fallback:["bird"]),
-                    routine("D · Inferiores","Segunda sessão de inferiores",["legs","hip","curlleg","extension","calf","bird"],fallback:[])]
-        }
-        let a = routine("A · Corpo inteiro","Base de força e consistência",["legs","push","row","curlleg","shoulders","deadbug","extension"],fallback:["hip","calf"])
-        let b = routine("B · Corpo inteiro","Movimentos complementares",["hip","pull","flat","legs","lateral","bird","extension"],fallback:["curlleg","calf"])
-        let c = routine("C · Corpo inteiro","Consolidar a técnica",["legs","row","push","curlleg","lateral","deadbug","extension"],fallback:["shoulders","hip","calf"])
-        return p.days == 3 ? [a,b,c] : [a,b]
+        var updated = p; updated.equipment = GymEquipment.label; updated.gym = gym
+        return StrengthPlanner.generate(updated)
     }
+
 }
 
 extension Exercise {

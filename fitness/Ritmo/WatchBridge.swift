@@ -111,7 +111,7 @@ struct WatchStatusView: View {
         Form {
             Section("Pulsação no iPhone") {
                 PulseValueView()
-                Button("Autorizar leitura de batimentos") { Task { await pulse.authorize() } }.accessibilityIdentifier("health-authorize")
+                Button(pulse.signingBlocked ? "Verificar após reinstalação" : "Autorizar leitura de batimentos") { Task { await pulse.authorize() } }.accessibilityIdentifier("health-authorize")
                 if pulse.enabled {
                     Button(pulse.querying ? "Consultando…" : "Atualizar leitura") { pulse.refresh() }.disabled(pulse.querying)
                     Button("Pausar consulta no Ritmo") { pulse.disable() }
@@ -120,10 +120,12 @@ struct WatchStatusView: View {
                 if let issue = pulse.issue { Text(issue).font(.caption).foregroundStyle(.orange) }
                 if let at = pulse.queriedAt { Text("Última consulta: \(at.formatted(date:.abbreviated,time:.standard)). Consulte o horário da medição acima para saber a idade do dado.").font(.caption).foregroundStyle(.secondary) }
             }
-            Section("Como receber uma leitura do Watch") {
+            Section { NavigationLink("Diagnóstico e instalação do HealthKit") { HealthSigningHelp() }.accessibilityIdentifier("health-signing-help") }
+            if !pulse.signingBlocked { Section("Como receber uma leitura do Watch") {
                 Text("1. Autorize Frequência Cardíaca no pedido do Saúde.\n2. No relógio, abra Frequência Cardíaca para medir, ou use o app Treino da Apple durante a atividade.\n3. Aguarde a medição chegar ao Saúde do iPhone e toque em Atualizar leitura.").accessibilityIdentifier("health-instructions")
                 Text("Essa consulta funciona sem instalar o Ritmo no relógio. Mostra o último registro disponível no Saúde, com sua origem e horário; não força a sincronização nem garante atualização imediata.").font(.subheadline).foregroundStyle(.secondary)
                 Text("Se não houver dados, confira Frequência Cardíaca no Saúde e as permissões do Ritmo. O Saúde não informa ao app se você negou a leitura. Uma assinatura sem acesso ao HealthKit também pode impedir a consulta.").font(.caption).foregroundStyle(.secondary)
+            }
             }
             Section("Transmissão ao vivo · opcional") {
                 Label(bridge.status,systemImage:"applewatch")
@@ -133,7 +135,7 @@ struct WatchStatusView: View {
                 Button("Abrir Ritmo no Watch") { bridge.openWatch() }.disabled(store.data.active == nil)
             }
             Section("Histórico de treinos do Saúde") {
-                Button("Autorizar consulta de treinos") { Task { await bridge.connectHealth() } }
+                Button("Autorizar consulta de treinos") { Task { await bridge.connectHealth() } }.disabled(pulse.signingBlocked)
                 Text(bridge.healthMessage).font(.subheadline).foregroundStyle(.secondary)
                 ForEach(bridge.healthWorkouts,id:\.uuid) { workout in VStack(alignment:.leading,spacing:4) { Text(workout.startDate,style:.date); Text("\(Int(workout.duration/60)) minutos · \(workout.sourceRevision.source.name)").font(.subheadline).foregroundStyle(.secondary) } }
             }

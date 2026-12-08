@@ -68,7 +68,7 @@ struct GymSetupView: View {
                 } else {
                     GymEquipmentFields(gym:$gym)
                     if !store.data.profile.eligible { Section { Text("Complete a avaliação com a Arisa antes de adaptar a ficha. A seleção de equipamentos não libera treinos quando há dor, restrições ou alertas.").foregroundStyle(.orange) } }
-                    if store.data.active != nil { Section { Text("Finalize o treino em andamento antes de substituir a ficha. Seus registros serão preservados.").foregroundStyle(.orange) } }
+                    if (store.data.active != nil || store.data.activeCardio != nil) { Section { Text("Finalize o treino em andamento antes de substituir a ficha. Seus registros serão preservados.").foregroundStyle(.orange) } }
                 }
                 if !preview.isEmpty {
                     Section("Sua ficha com estes equipamentos") {
@@ -78,6 +78,7 @@ struct GymSetupView: View {
                                 ForEach(routine.exercises) { p in
                                     Text("\(p.exercise.name) · \(p.sets) × \(p.lower)–\(p.upper) · \(p.rest)s").font(.subheadline).foregroundStyle(.secondary)
                                 }
+                                if let cardio = routine.cardio { CardioPlanSummary(plan:cardio) }
                             }.padding(.vertical,5)
                         }
                     }
@@ -89,7 +90,7 @@ struct GymSetupView: View {
                 if !saved {
                     Button("Arisa, adaptar minha ficha") { confirm = true }
                         .buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large)
-                        .disabled(preview.isEmpty || store.data.active != nil || store.readFailed)
+                        .disabled(preview.isEmpty || (store.data.active != nil || store.data.activeCardio != nil) || store.readFailed)
                         .accessibilityIdentifier("gym-apply").padding().frame(maxWidth:.infinity).background(Style.background)
                 }
             }

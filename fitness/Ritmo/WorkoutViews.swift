@@ -25,7 +25,7 @@ struct CheckInView: View {
                 if !store.data.profile.eligible { Section { Toggle("Esta ficha foi definida com um profissional considerando minhas restrições",isOn:$reviewed); Text("Sugestões automáticas de carga permanecem suspensas.").foregroundStyle(.secondary) } }
                 Section {
                     Button("Começar treino") { store.start(routine,check); dismiss(); DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { didStart() } }
-                        .font(.headline).disabled(check.pain || check.alarm || store.data.active != nil || store.readFailed || (!store.data.profile.eligible && !reviewed))
+                        .font(.headline).disabled(check.pain || check.alarm || store.data.active != nil || store.data.activeCardio != nil || store.readFailed || (!store.data.profile.eligible && !reviewed))
                 }
             }.navigationTitle("Antes do treino").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Voltar") { dismiss() } } }
@@ -58,6 +58,9 @@ struct ActiveWorkoutView: View {
                             Label(active.exercises.contains(where:{ $0.pain }) ? "Revise as séries realizadas antes de salvar" : "Treino realizado · salve sua sessão",systemImage:"checkmark.circle.fill").font(.title2.bold()).foregroundStyle(Style.green).panel()
                         }
                         SessionOutline(session:active)
+                        if let cardio = store.data.routines.first(where:{ $0.id == active.routineID })?.cardio {
+                            VStack(alignment:.leading,spacing:8) { Text("Depois da musculação").font(.headline); CardioPlanSummary(plan:cardio); Text("Ao salvar o treino, abra Aeróbicos na aba Hoje para iniciar o cronômetro.").font(.caption).foregroundStyle(.secondary) }.panel()
+                        }
                         DisclosureGroup("Ver ou ajustar registros") {
                             ForEach(active.exercises.indices,id:\.self) { i in ExerciseSessionCard(index:i) }
                         }.font(.subheadline)

@@ -1,3 +1,14 @@
+# 1.5 · Semana de treino e aeróbicos
+
+- Três dias passam a superiores / inferiores / corpo inteiro; dois e quatro dias também recebem ênfases, escolhas e prescrições distintas.
+- A geração respeita todos os inventários Technogym, sem inventar equipamentos para criar variedade.
+- Avaliação inclui caminhada, esteira, bike indoor e elíptico; opção após musculação ou dois dias separados.
+- O tempo da sessão reserva espaço para o aeróbico. Aquecimento, parte principal e desaceleração têm metas explícitas.
+- Cronômetro persiste entre aberturas, desconta pausas e permite corrigir o tempo realizado para baixo. Histórico próprio com esforço e interrupção por dor.
+- Migração preserva fichas e registros anteriores; o usuário revisa e aplica a nova programação.
+- Erro de assinatura sem HealthKit tem diagnóstico específico, interrompe consultas repetidas e abre orientações de instalação. Não promete consertar a assinatura aplicada externamente pelo Sideloadly.
+- Testes cobrem todos os inventários válidos, distribuição semanal, cardio, migração, bloqueios de segurança e fluxo de interface.
+
 # Ritmo 1.4
 
 - Inventário Technogym Selection na avaliação e em Minha academia, com Chest Incline confirmado pela foto.

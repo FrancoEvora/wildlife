@@ -12,10 +12,11 @@ struct ProfileView: View {
     @State private var training = false
     @State private var guide: Exercise? = nil
     @State private var saveFailed = false
-    init(initial: Profile) { _profile = State(initialValue:initial) }
+    init(initial: Profile, startAt: Int = 0) { var value = initial; if value.cardio == nil { value.cardio = CardioPreferences() }; _profile = State(initialValue:value); _step = State(initialValue:startAt) }
     private var validStep: Bool {
         if step == 0 { return !profile.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(profile.age) }
         if step == 1 { return profile.equipmentReady }
+        if step == 2 { return profile.cardioReady }
         return profile.assessmentComplete
     }
     var body: some View {
@@ -47,8 +48,8 @@ struct ProfileView: View {
                 VStack(alignment:.leading,spacing:12) {
                     Text("Eu monto. Você treina.").font(.title.bold()).fixedSize(horizontal:false,vertical:true)
                     Text("Responda aqui e eu preparo os exercícios, a ordem, as séries, as repetições e os descansos para você.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                    ProgressView(value:Double(step+1),total:3)
-                    Text("Etapa \(step+1) de 3 · \(["Seu perfil","Sua rotina","Cuidados de saúde"][step])").font(.caption.bold()).foregroundStyle(Style.green)
+                    ProgressView(value:Double(step+1),total:4)
+                    Text("Etapa \(step+1) de 4 · \(["Seu perfil","Sua rotina","Aeróbicos","Cuidados de saúde"][step])").font(.caption.bold()).foregroundStyle(Style.green)
                 }.padding(.vertical,8)
             }
             if step == 0 {
@@ -73,6 +74,8 @@ struct ProfileView: View {
                     }
                 }
                 Section { Text("Revise essas escolhas. Vou ajustar a divisão, os exercícios e a quantidade de séries à sua disponibilidade.").foregroundStyle(.secondary) }
+            } else if step == 2 {
+                CardioPreferenceFields(preferences:Binding(get:{ profile.cardio ?? CardioPreferences() },set:{ profile.cardio = $0 }))
             } else {
                 Section {
                     Text("Você tem dor, lesão ou alguma restrição médica para se exercitar?").fixedSize(horizontal:false,vertical:true)
@@ -87,14 +90,14 @@ struct ProfileView: View {
                 if profile.restriction == "Sim" || profile.screeningAlarm == "Sim" { Section { Text("Vou guardar suas respostas. A ficha automática ficará suspensa até você receber avaliação individual; uma resposta de saúde não será ignorada para liberar exercícios.").foregroundStyle(.orange) } }
             }
             Section {
-                Button(step == 2 ? "Arisa, montar minha ficha" : "Continuar") {
+                Button(step == 3 ? "Arisa, montar minha ficha" : "Continuar") {
                     hideKeyboard()
-                    if step < 2 { step += 1 }
+                    if step < 3 { step += 1 }
                     else if store.data.profile.ready { confirm = true }
                     else { apply() }
-                }.font(.headline).disabled(!validStep || store.data.active != nil || store.readFailed).accessibilityIdentifier("assessment-next")
+                }.font(.headline).disabled(!validStep || (store.data.active != nil || store.data.activeCardio != nil) || store.readFailed).accessibilityIdentifier("assessment-next")
                 if step > 0 { Button("Voltar uma etapa") { hideKeyboard(); step -= 1 } }
-                if store.data.active != nil { Text("Conclua o treino em andamento antes de atualizar a avaliação.").font(.caption).foregroundStyle(.secondary) }
+                if (store.data.active != nil || store.data.activeCardio != nil) { Text("Conclua o treino em andamento antes de atualizar a avaliação.").font(.caption).foregroundStyle(.secondary) }
             }
         }.id(step).scrollDismissesKeyboard(.interactively)
     }
@@ -130,8 +133,10 @@ struct ProfileView: View {
                                     }.frame(maxWidth:.infinity,alignment:.leading)
                                 }.buttonStyle(.plain)
                             }
+                            if let cardio = routine.cardio { Divider(); CardioPlanSummary(plan:cardio) }
                         }.panel()
                     }
+                    ForEach(CardioCoach.separatePlans(profile)) { cardio in CardioPlanSummary(plan:cardio).panel() }
                     VStack(alignment:.leading,spacing:10) { Text("A primeira carga").font(.headline); Text("Na primeira série de cada exercício, a Arisa explica como encontrar uma carga confortável. Registre os kg usados uma vez; as séries seguintes reutilizam essa referência. Sua meta de repetições e o descanso já estão definidos.").foregroundStyle(.secondary) }.panel()
                     Text("Consulte as imagens antes de cada movimento e peça orientação presencial ao aprender um exercício. Interrompa se houver dor ou mal-estar.").font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -139,7 +144,7 @@ struct ProfileView: View {
                         Label("Avaliação salva · treino suspenso",systemImage:"hand.raised.fill").font(.title2.bold()).foregroundStyle(.orange)
                         Text("Suas respostas indicam necessidade de avaliação individual antes de gerar uma ficha. Procure um profissional de saúde e de educação física. A Arisa não vai montar exercícios para contornar sintomas ou restrições.")
                         if profile.screeningAlarm == "Sim" { Text("Se houver dor no peito, desmaio ou falta de ar incomum agora, procure atendimento urgente.").foregroundStyle(.orange) }
-                        Button("Rever minhas respostas") { finished = false; step = 2 }
+                        Button("Rever minhas respostas") { finished = false; step = 3 }
                     }.panel()
                 }
             }.padding(20)
@@ -147,7 +152,7 @@ struct ProfileView: View {
         .safeAreaInset(edge:.bottom) {
             VStack(spacing:8) {
                 if profile.eligible && !store.data.routines.isEmpty {
-                    Button("Começar primeiro treino") { check = true }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.data.active != nil).accessibilityIdentifier("assessment-start")
+                    Button("Começar primeiro treino") { check = true }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled((store.data.active != nil || store.data.activeCardio != nil)).accessibilityIdentifier("assessment-start")
                     Button("Deixar pronto para depois") { dismiss() }
                 } else { Button("Ir para o aplicativo") { dismiss() }.buttonStyle(.bordered) }
             }.frame(maxWidth:.infinity).padding().background(Style.background)

@@ -12,21 +12,27 @@ struct Profile: Codable, Equatable {
     var ready = false
     var screeningAlarm: String? = nil
     var gym: GymEquipment? = nil
+    var cardio: CardioPreferences? = nil
     var usesTechnogym: Bool { equipment == GymEquipment.label }
     var equipmentReady: Bool { !usesTechnogym || (gym?.readyForPlan ?? false) }
+    var cardioReady: Bool { cardio?.valid ?? true }
     var assessmentComplete: Bool {
-        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Começando ou retornando","Treino com regularidade"].contains(experience) && ["Academia completa","Halteres e banco",GymEquipment.label].contains(equipment) && equipmentReady && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
+        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Começando ou retornando","Treino com regularidade"].contains(experience) && ["Academia completa","Halteres e banco",GymEquipment.label].contains(equipment) && equipmentReady && cardioReady && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
     }
     var eligible: Bool { ready && assessmentComplete && restriction == "Não" && screeningAlarm == "Não" }
     var weeklyOutline: String {
-        days == 4 ? "Segunda: A · Terça: B · Quinta: C · Sexta: D" : (days == 3 ? "Segunda: A · Quarta: B · Sexta: C" : "Segunda: A · Quinta: B")
+        let strength = days == 4 ? "Segunda: A · Terça: B · Quinta: C · Sexta: D" : (days == 3 ? "Segunda: A · Quarta: B · Sexta: C" : "Segunda: A · Quinta: B")
+        guard cardio?.enabled == true else { return strength }
+        if cardio?.placement == .afterStrength { return strength + "\nAeróbico ao final da musculação, dentro do tempo escolhido." }
+        return strength + (days == 4 ? "\nAeróbicos: quarta e sábado. Domingo: recuperação." : "\nAeróbicos: terça e sábado. Domingo: recuperação.")
     }
     var planReason: String {
-        let split = days == 4 ? "Alterno superiores e inferiores nas quatro sessões." : "Distribuo o corpo inteiro em \(days) sessões."
-        let volume = experience == "Treino com regularidade" && minutes >= 45 ? "Uso três séries por exercício." : "Começo com duas séries por exercício para estabelecer sua referência."
-        let place = usesTechnogym ? "os aparelhos Technogym que você confirmou, complementados por peso corporal e pelos acessórios disponíveis" : equipment.lowercased()
-        return "\(split) \(volume) A seleção considera \(place) e até \(minutes) minutos disponíveis."
+        let split = days == 4 ? "Alterno superiores e inferiores, com ênfases e faixas de repetições diferentes na segunda passagem." : (days == 3 ? "A trabalha superiores; B, inferiores; C retoma o corpo inteiro com outra ênfase. Cada grande grupo aparece em duas sessões na semana." : "As duas sessões trabalham o corpo inteiro: A prioriza joelhos, peito e remada; B, quadril e puxada.")
+        let place = usesTechnogym ? "Uso somente os aparelhos e acessórios confirmados." : "Uso os recursos da sua avaliação."
+        let aerobic = cardio?.enabled == true ? " O aeróbico tem tempo e intensidade próprios, separados do registro de cargas." : ""
+        return "\(split) \(place) Algumas bases se repetem para acompanhar evolução. Com poucas opções disponíveis, a diferença também está na ênfase e nas repetições.\(aerobic)"
     }
+
 }
 
 struct Exercise: Codable, Identifiable, Equatable {
@@ -97,6 +103,7 @@ struct Routine: Codable, Identifiable, Equatable {
     var name: String
     var subtitle: String
     var exercises: [Prescription]
+    var cardio: CardioPrescription? = nil
 }
 struct SetRecord: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -152,6 +159,10 @@ struct AppData: Codable, Equatable {
     var measurements: [Measurement] = []
     var restUntil: Date? = nil
     var planCreated: Date? = nil
+    var planRevision: Int? = nil
+    var cardioSessions: [CardioSession]? = nil
+    var activeCardio: CardioSession? = nil
+    var pendingCardio: CardioPrescription? = nil
 }
 
 enum WatchRecordResult: Equatable { case applied(Int), alreadySaved, rejected }
@@ -190,28 +201,7 @@ struct Advice: Equatable {
     var kind = "neutral"
 }
 enum Coach {
-    static func generate(_ p: Profile) -> [Routine] {
-        guard p.eligible else { return [] }
-        if p.usesTechnogym, let gym = p.gym { return GymCatalog.generate(p,gym:gym) }
-        let full = p.equipment == "Academia completa"
-        let sets = p.experience == "Treino com regularidade" && p.minutes >= 45 ? 3 : 2
-        func routine(_ name: String, _ sub: String, _ ids: [String]) -> Routine {
-            let limit = p.minutes <= 30 ? 4 : (p.minutes >= 60 ? 7 : 6)
-            return Routine(name:name, subtitle:sub, exercises: ids.prefix(limit).map {
-                let e = Catalog.get($0)
-                return Prescription(exercise:e, sets:sets, lower: e.pattern == "core" ? 6 : 8, upper: e.pattern == "core" ? 10 : 12, rest: e.pattern == "core" ? 60 : 90)
-            })
-        }
-        if p.days == 4 {
-            return [routine("A · Superiores", "Peito, costas, ombros e braços", full ? ["chest","row","pulldown","shoulder","curl","triceps"] : ["dbpress","dbrow","dbshoulder","lateral","curl","dbtriceps"]),
-                    routine("B · Inferiores", "Pernas, glúteos e abdômen", full ? ["legpress","curlleg","hip","calf","deadbug"] : ["goblet","rdl","bridge","calf","deadbug"]),
-                    routine("C · Superiores", "Segunda sessão de superiores", full ? ["row","chest","shoulder","pulldown","triceps","curl"] : ["dbrow","dbpress","lateral","dbshoulder","dbtriceps","curl"]),
-                    routine("D · Inferiores", "Segunda sessão de inferiores", full ? ["legpress","hip","curlleg","calf","bird"] : ["goblet","bridge","rdl","calf","bird"])]
-        }
-        let a = routine("A · Corpo inteiro", "Base de força e consistência", full ? ["legpress","chest","row","curlleg","shoulder","deadbug","calf"] : ["goblet","dbpress","dbrow","bridge","dbshoulder","deadbug","calf"])
-        let b = routine("B · Corpo inteiro", "Movimentos complementares", full ? ["hip","pulldown","chest","legpress","lateral","bird","calf"] : ["bridge","dbrow","inclinepush","goblet","lateral","bird","calf"])
-        return p.days == 3 ? [a,b,routine("C · Corpo inteiro", "Consolidar a técnica", full ? ["legpress","row","chest","curlleg","lateral","deadbug","calf"] : ["goblet","dbrow","dbpress","bridge","lateral","deadbug","calf"])] : [a,b]
-    }
+    static func generate(_ p: Profile) -> [Routine] { StrengthPlanner.generate(p) }
     static func next(_ data: AppData) -> Routine? {
         guard !data.routines.isEmpty else { return nil }
         let last = data.sessions.sorted { $0.started > $1.started }.first
@@ -276,10 +266,16 @@ enum Coach {
         return d.sessions.filter { $0.started >= start && $0.started <= now && $0.completedSets > 0 }.count
     }
     static func validate(_ d: AppData) -> Bool {
-        guard d.profile.gym?.valid ?? true else { return false }
+        guard d.profile.gym?.valid ?? true, d.profile.cardio?.valid ?? true,
+              d.pendingCardio?.valid ?? true, d.activeCardio?.valid ?? true,
+              d.active == nil || d.activeCardio == nil else { return false }
+        let cardioHistory = d.cardioSessions ?? []
+        guard cardioHistory.count <= 20000, Set(cardioHistory.map(\.id)).count == cardioHistory.count,
+              cardioHistory.allSatisfy({ $0.valid && $0.ended != nil }),
+              d.activeCardio.map({ active in active.ended == nil && !cardioHistory.contains(where:{ $0.id == active.id }) }) ?? true else { return false }
         guard d.schema == 1, (2...4).contains(d.profile.days), [30,45,60].contains(d.profile.minutes), (0...120).contains(d.profile.age), d.sessions.count <= 20000, d.routines.count <= 30 else { return false }
         guard Set(d.routines.map(\.id)).count == d.routines.count, Set(d.sessions.map(\.id)).count == d.sessions.count, Set(d.measurements.map(\.id)).count == d.measurements.count else { return false }
-        let routinesValid = d.routines.allSatisfy { r in r.exercises.count <= 30 && r.exercises.allSatisfy { p in (1...8).contains(p.sets) && (1...50).contains(p.lower) && (p.lower...50).contains(p.upper) && (15...600).contains(p.rest) && p.increment.isFinite && (0...20).contains(p.increment) } }
+        let routinesValid = d.routines.allSatisfy { r in (r.cardio?.valid ?? true) && r.exercises.count <= 30 && r.exercises.allSatisfy { p in (1...8).contains(p.sets) && (1...50).contains(p.lower) && (p.lower...50).contains(p.upper) && (15...600).contains(p.rest) && p.increment.isFinite && (0...20).contains(p.increment) } }
         let sessions = d.sessions + (d.active.map { [$0] } ?? [])
         return routinesValid && sessions.allSatisfy { s in s.exercises.count <= 30 && s.exercises.allSatisfy { e in e.sets.count <= 8 && e.sets.allSatisfy { !$0.done || $0.valid } } } && d.measurements.allSatisfy { $0.weight.isFinite && (20...350).contains($0.weight) && ($0.waist == nil || (30...250).contains($0.waist!)) }
     }
