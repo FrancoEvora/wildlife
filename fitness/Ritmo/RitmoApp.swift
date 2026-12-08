@@ -51,6 +51,7 @@ struct TodayView: View {
     @State private var selected: Routine? = nil
     @State private var training = false
     @State private var profile = false
+    @State private var gym = false
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
@@ -64,6 +65,11 @@ struct TodayView: View {
                     stat("\(store.data.sessions.count)","sessões registradas")
                 }
                 AdviceCard(advice:Coach.summary(store.data))
+                VStack(alignment:.leading,spacing:10) {
+                    Label("Sua academia · Technogym Selection",systemImage:"dumbbell.fill").font(.headline)
+                    Text(store.data.profile.usesTechnogym ? "Sua ficha usa os aparelhos que você confirmou." : "Identifiquei o Chest Incline na sua foto. Confirme os demais aparelhos para eu adaptar sua ficha.").font(.subheadline).foregroundStyle(.secondary)
+                    Button(store.data.profile.usesTechnogym ? "Rever aparelhos da academia" : "Adaptar ficha à minha academia") { gym = true }.accessibilityIdentifier("today-gym")
+                }.panel()
                 if let active = store.data.active {
                     VStack(alignment:.leading,spacing:12) {
                         Label("Treino em andamento",systemImage:"play.circle.fill").foregroundStyle(Style.green)
@@ -76,7 +82,7 @@ struct TodayView: View {
                         Text("PRÓXIMA SESSÃO").font(.caption.bold()).tracking(2).foregroundStyle(Style.green)
                         Text(next.name).font(.system(size:31,weight:.bold,design:.rounded))
                         Text(next.subtitle).foregroundStyle(.secondary)
-                        HStack { Label("\(next.exercises.count) exercícios",systemImage:"dumbbell"); Spacer(); Label("~\(store.data.profile.minutes) min",systemImage:"clock") }.font(.subheadline)
+                        HStack { Label("\(next.exercises.count) exercícios",systemImage:"dumbbell"); Spacer(); Label("Até \(store.data.profile.minutes) min",systemImage:"clock") }.font(.subheadline)
                         Button { selected = next } label: { Text("Começar treino com a Arisa").font(.headline).frame(maxWidth:.infinity).padding(.vertical,9) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.readFailed)
                     }.panel()
                 } else {
@@ -94,6 +100,7 @@ struct TodayView: View {
         .sheet(item:$selected) { r in CheckInView(routine:r) { training = true } }
         .fullScreenCover(isPresented:$training) { ActiveWorkoutView() }
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
+        .sheet(isPresented:$gym) { GymSetupView(initial:store.data.profile.gym) }
     }
     private func stat(_ value: String,_ label: String) -> some View { VStack(alignment:.leading,spacing:5) { Text(value).font(.title.bold()).foregroundStyle(Style.green); Text(label).font(.subheadline).foregroundStyle(.secondary) }.panel() }
 }
@@ -139,7 +146,7 @@ struct RoutineView: View {
         }
         .navigationTitle("Editar ficha").navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
-        .sheet(isPresented:$add) { ExercisePicker { exercise in if let i = index { store.data.routines[i].exercises.append(Prescription(exercise:exercise)); store.save() } } }
+        .sheet(isPresented:$add) { ExercisePicker(choices:Catalog.available(for:store.data.profile)) { exercise in if let i = index { store.data.routines[i].exercises.append(Prescription(exercise:exercise,increment:exercise.isTechnogym ? 0 : 1)); store.save() } } }
         .sheet(item:$edit) { p in PrescriptionEditor(initial:p) { updated in if let i = index, let j = store.data.routines[i].exercises.firstIndex(where:{ $0.id == p.id }) { store.data.routines[i].exercises[j] = updated; store.save() } } }
         .fullScreenCover(isPresented:$training) { ActiveWorkoutView() }
         .confirmationDialog("Excluir este treino da ficha?",isPresented:$remove,titleVisibility:.visible) { Button("Excluir treino",role:.destructive) { store.data.routines.removeAll { $0.id == id }; store.save(); dismiss() } } message: { Text("O histórico das sessões será mantido.") }
@@ -171,10 +178,10 @@ struct PrescriptionEditor: View {
                     Stepper("Mínimo: \(p.lower) repetições",value:$p.lower,in:1...p.upper)
                     Stepper("Máximo: \(p.upper) repetições",value:$p.upper,in:p.lower...50)
                     Stepper("Descanso: \(p.rest) segundos",value:$p.rest,in:30...300,step:15)
-                    HStack { Text("Menor aumento disponível (kg)"); TextField("kg",value:$p.increment,format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                } header: { Text("Prescrição") } footer: { Text("O incremento permite avaliar pequenos avanços. Registre sempre a carga com a mesma convenção: por halter ou carga total do aparelho.") }
+                    HStack { Text("Menor aumento disponível (kg)"); TextField("Não definido",value:Binding<Double?>(get:{ p.increment == 0 ? nil : p.increment },set:{ p.increment = $0 ?? 0 }),format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
+                } header: { Text("Prescrição") } footer: { Text("Informe o menor incremento real do aparelho. Se não souber, deixe em branco; a Arisa não sugerirá aumento de carga. Registre sempre a carga com a mesma convenção: por halter ou carga indicada no aparelho.") }
             }.sheet(isPresented:$guide) { ExerciseGuideView(exercise:p.exercise) }.navigationTitle("Ajustar exercício").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancelar") { dismiss() } }; ToolbarItem(placement:.confirmationAction) { Button("Salvar") { save(p); dismiss() }.disabled(!p.increment.isFinite || p.increment < 0.1 || p.increment > 20) } }
+            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancelar") { dismiss() } }; ToolbarItem(placement:.confirmationAction) { Button("Salvar") { save(p); dismiss() }.disabled(!p.increment.isFinite || p.increment < 0 || p.increment > 20) } }
         }
     }
 }

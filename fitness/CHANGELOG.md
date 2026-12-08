@@ -1,3 +1,12 @@
+# Ritmo 1.4
+
+- Inventário Technogym Selection na avaliação e em Minha academia, com Chest Incline confirmado pela foto.
+- Ficha semanal e alternativas restritas aos equipamentos confirmados; prévia antes da aplicação.
+- Nomes das placas, instruções próprias, flexora sentada distinta da mesa flexora e histórico de carga por máquina.
+- Foto do Chest Incline e referências ilustradas adicionais, disponíveis offline.
+- Migração compatível com perfis e backups anteriores; histórico preservado e atualização bloqueada durante treino ativo.
+- Testes de inventário, geração, restrições, persistência e navegação completa.
+
 # Ritmo 1.3
 
 Fluxo padrão de validação: testes de regras, compilação iPhone/Watch e teste de interface no simulador.

@@ -15,7 +15,7 @@ struct ProfileView: View {
     init(initial: Profile) { _profile = State(initialValue:initial) }
     private var validStep: Bool {
         if step == 0 { return !profile.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(profile.age) }
-        if step == 1 { return true }
+        if step == 1 { return profile.equipmentReady }
         return profile.assessmentComplete
     }
     var body: some View {
@@ -62,7 +62,15 @@ struct ProfileView: View {
                 Section("Disponibilidade") {
                     Picker("Dias por semana",selection:$profile.days) { ForEach(2...4,id:\.self) { Text("\($0) dias").tag($0) } }
                     Picker("Tempo por sessão",selection:$profile.minutes) { ForEach([30,45,60],id:\.self) { Text("\($0) minutos").tag($0) } }
-                    Picker("Equipamentos",selection:$profile.equipment) { Text("Academia completa").tag("Academia completa"); Text("Halteres e banco").tag("Halteres e banco") }
+                    Picker("Equipamentos",selection:$profile.equipment) { Text("Academia completa").tag("Academia completa"); Text("Halteres e banco").tag("Halteres e banco"); Text(GymEquipment.label).tag(GymEquipment.label) }
+                        .onChange(of:profile.equipment) { _,value in if value == GymEquipment.label && profile.gym == nil { profile.gym = GymEquipment() } }
+                }
+                if profile.usesTechnogym {
+                    GymEquipmentFields(gym:Binding(get:{ profile.gym ?? GymEquipment() },set:{ profile.gym = $0 }))
+                } else {
+                    Section {
+                        Button("Usar Technogym Selection das fotos") { profile.equipment = GymEquipment.label; if profile.gym == nil { profile.gym = GymEquipment() } }.accessibilityIdentifier("assessment-technogym")
+                    }
                 }
                 Section { Text("Revise essas escolhas. Vou ajustar a divisão, os exercícios e a quantidade de séries à sua disponibilidade.").foregroundStyle(.secondary) }
             } else {
@@ -88,7 +96,7 @@ struct ProfileView: View {
                 if step > 0 { Button("Voltar uma etapa") { hideKeyboard(); step -= 1 } }
                 if store.data.active != nil { Text("Conclua o treino em andamento antes de atualizar a avaliação.").font(.caption).foregroundStyle(.secondary) }
             }
-        }.scrollDismissesKeyboard(.interactively)
+        }.id(step).scrollDismissesKeyboard(.interactively)
     }
     private func answerButtons(value:Binding<String>,prefix:String) -> some View {
         HStack {

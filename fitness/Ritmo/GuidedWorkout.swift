@@ -24,7 +24,8 @@ struct GuidedExerciseCard: View {
                 Text("Exercício \(index+1) de \(store.data.active?.exercises.count ?? 0) · Série \(j+1) de \(e.sets.count)").font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("guided-position")
                 Text("Faça \(e.prescription.targetReps) repetições").font(.title2.bold()).foregroundStyle(Style.green).accessibilityIdentifier("guided-target")
                 Text("Meta inicial dentro da faixa de \(e.prescription.lower)–\(e.prescription.upper). Depois, confirme quantas conseguiu fazer.").font(.caption).foregroundStyle(.secondary)
-                Image("guide-\(e.prescription.exercise.id)-1").resizable().scaledToFit().frame(maxWidth:.infinity).frame(height:170).accessibilityLabel("Referência de \(e.prescription.exercise.name)")
+                ExerciseReferenceView(exercise:e.prescription.exercise,height:170)
+                if e.prescription.exercise.isTechnogym && e.prescription.exercise.photoName == nil { Text("Ilustração genérica; siga a placa e os ajustes da Selection.").font(.caption).foregroundStyle(.secondary) }
                 Text(e.prescription.exercise.cue).font(.subheadline)
                 Button("Ver imagens e músculos",systemImage:"photo.on.rectangle") { guide = true }.font(.subheadline)
                 loadInstruction(e, j)

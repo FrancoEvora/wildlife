@@ -1,4 +1,4 @@
-# Ritmo 1.3 — personal virtual para iPhone
+# Ritmo 1.4 — personal virtual para iPhone
 
 Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: `br.com.ritmo.personal`.
 
@@ -13,10 +13,10 @@ Aplicativo nativo SwiftUI para iOS 26 ou posterior. Identificador independente: 
 - Treinador conversacional local usando Foundation Models da Apple, quando disponível. Se indisponível, orientações por regras explicitamente identificadas. Nenhuma API remota ou chave embutida.
 
 ## Instalação
-O workflow `Ritmo iPhone`, na branch `codex/ritmo-v1`, gera `Ritmo-1.3.ipa` com assinatura local preparatória que conserva o entitlement HealthKit do iPhone e do Watch. O empacotamento verifica ambos. Essa assinatura não concede acesso ao Saúde e não permite instalação direta: o instalador deve reassinar com identidade e perfil Apple compatíveis, preservando HealthKit. Use o mesmo Apple ID e identificador do app anterior para atualizar. Esse IPA não é um link TestFlight e não possui assinatura de distribuição.
+O workflow `Ritmo iPhone`, na branch `codex/ritmo-v1`, gera `Ritmo-1.4.ipa` com assinatura local preparatória que conserva o entitlement HealthKit do iPhone e do Watch. O empacotamento verifica ambos. Essa assinatura não concede acesso ao Saúde e não permite instalação direta: o instalador deve reassinar com identidade e perfil Apple compatíveis, preservando HealthKit. Use o mesmo Apple ID e identificador do app anterior para atualizar. Esse IPA não é um link TestFlight e não possui assinatura de distribuição.
 
 ## Build
-No macOS com Xcode 26.3: execute `swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Tests/main.swift -o /tmp/ritmo-tests && /tmp/ritmo-tests`, `swift Scripts/icon.swift`, `python3 Scripts/download-artwork.py`, `xcodegen generate` e `xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build`. Antes de empacotar a cópia em Payload, execute `bash Scripts/prepare-sideload.sh build/ipa/Payload/Ritmo.app`, conforme o workflow.
+No macOS com Xcode 26.3: execute `swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Ritmo/GymCatalog.swift Tests/main.swift -o /tmp/ritmo-tests && /tmp/ritmo-tests`, `swift Scripts/icon.swift`, `python3 Scripts/download-artwork.py`, `xcodegen generate` e `xcodebuild -project Ritmo.xcodeproj -scheme Ritmo -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build`. Antes de empacotar a cópia em Payload, execute `bash Scripts/prepare-sideload.sh build/ipa/Payload/Ritmo.app`, conforme o workflow.
 
 ## Privacidade e limites
 Dados salvos localmente em Application Support, com gravação atômica e proteção de arquivo do iOS. O companion sincroniza séries e resumo com o iPhone pareado; não há nuvem. A conversa é temporária; ficha e histórico persistem. Backups exportados contêm registros pessoais. Não excluir o app sem exportar backup.
@@ -49,3 +49,7 @@ Em Hoje ou durante o treino, use Ler batimentos do Saúde. A autorização solic
 O modo sincronizado funciona sem instalar o Ritmo no Watch, mas depende de HealthKit disponível, autorização do usuário e assinatura compatível. A assinatura gerada pelo instalador precisa ser validada no aparelho. Os testes de simulador não comprovam essa permissão no iPhone físico.
 
 Dados consultados ficam na memória e não alteram cargas nem o histórico de treinos. A atualização consulta enquanto o app está ativo; não há promessa de transmissão ao vivo ou monitoramento no fundo. O rótulo desatualizado (60s) e o vencimento da transmissão direta (30s) são critérios de interface, não limites de saúde.
+
+## Academia Technogym Selection
+
+Em Hoje, toque em Adaptar ficha à minha academia, confirme os aparelhos e confira a prévia antes de aplicar. Na avaliação inicial, a opção também está na etapa Sua rotina. Chest Incline é o único aparelho confirmado pela foto; pernas e costas precisam de confirmação adicional. A ficha e as trocas usam apenas os recursos marcados. Cada máquina tem nome da placa, instruções e identidade própria de carga. A ficha antiga e os registros permanecem até aplicar a adaptação, que preserva o histórico e exige encerrar qualquer treino ativo. Veja EQUIPMENT-SOURCES.md para as referências e o escopo das imagens.

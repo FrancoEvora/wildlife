@@ -11,8 +11,11 @@ struct Profile: Codable, Equatable {
     var restrictionNotes = ""
     var ready = false
     var screeningAlarm: String? = nil
+    var gym: GymEquipment? = nil
+    var usesTechnogym: Bool { equipment == GymEquipment.label }
+    var equipmentReady: Bool { !usesTechnogym || (gym?.readyForPlan ?? false) }
     var assessmentComplete: Bool {
-        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Começando ou retornando","Treino com regularidade"].contains(experience) && ["Academia completa","Halteres e banco"].contains(equipment) && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
+        !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && (18...100).contains(age) && (2...4).contains(days) && [30,45,60].contains(minutes) && ["Começando ou retornando","Treino com regularidade"].contains(experience) && ["Academia completa","Halteres e banco",GymEquipment.label].contains(equipment) && equipmentReady && ["Não","Sim"].contains(restriction) && ["Não","Sim"].contains(screeningAlarm ?? "")
     }
     var eligible: Bool { ready && assessmentComplete && restriction == "Não" && screeningAlarm == "Não" }
     var weeklyOutline: String {
@@ -21,7 +24,8 @@ struct Profile: Codable, Equatable {
     var planReason: String {
         let split = days == 4 ? "Alterno superiores e inferiores nas quatro sessões." : "Distribuo o corpo inteiro em \(days) sessões."
         let volume = experience == "Treino com regularidade" && minutes >= 45 ? "Uso três séries por exercício." : "Começo com duas séries por exercício para estabelecer sua referência."
-        return "\(split) \(volume) A seleção considera \(equipment.lowercased()) e cerca de \(minutes) minutos disponíveis."
+        let place = usesTechnogym ? "os aparelhos Technogym que você confirmou, complementados por peso corporal e pelos acessórios disponíveis" : equipment.lowercased()
+        return "\(split) \(volume) A seleção considera \(place) e até \(minutes) minutos disponíveis."
     }
 }
 
@@ -60,10 +64,20 @@ enum Catalog {
         .init(id:"dbtriceps", name:"Tríceps com halter", group:"Tríceps", pattern:"triceps", equipment:"Halteres", cue:"Use carga leve, cotovelos estáveis e amplitude confortável. Peça orientação presencial para posicionar o halter."),
         .init(id:"deadbug", name:"Dead bug", group:"Abdômen", pattern:"core", equipment:"Peso corporal", cue:"Deite com braços e pernas elevados. Estenda alternadamente um braço e a perna oposta, sem perder o controle da lombar. Conte por lado."),
         .init(id:"bird", name:"Bird dog", group:"Abdômen", pattern:"core", equipment:"Peso corporal", cue:"Em quatro apoios, estenda braço e perna opostos. Mantenha quadril estável e evite arquear a lombar. Conte por lado.")
-    ]
+    ] + GymCatalog.exercises
     static func get(_ id: String) -> Exercise { all.first { $0.id == id } ?? all[0] }
     static func alternatives(_ e: Exercise, equipment: String) -> [Exercise] {
         all.filter { $0.id != e.id && $0.pattern == e.pattern && (equipment == "Academia completa" || $0.equipment != "Máquina") }
+    }
+    static func available(for profile: Profile) -> [Exercise] {
+        if profile.usesTechnogym {
+            let ids = profile.gym.map(GymCatalog.availableIDs) ?? []
+            return all.filter { ids.contains($0.id) }
+        }
+        return all.filter { !$0.id.hasPrefix("tg-") && (profile.equipment == "Academia completa" || $0.equipment != "Máquina") }
+    }
+    static func alternatives(_ e: Exercise, profile: Profile) -> [Exercise] {
+        available(for:profile).filter { $0.id != e.id && $0.pattern == e.pattern }
     }
 }
 
@@ -178,6 +192,7 @@ struct Advice: Equatable {
 enum Coach {
     static func generate(_ p: Profile) -> [Routine] {
         guard p.eligible else { return [] }
+        if p.usesTechnogym, let gym = p.gym { return GymCatalog.generate(p,gym:gym) }
         let full = p.equipment == "Academia completa"
         let sets = p.experience == "Treino com regularidade" && p.minutes >= 45 ? 3 : 2
         func routine(_ name: String, _ sub: String, _ ids: [String]) -> Routine {
@@ -225,6 +240,9 @@ enum Coach {
             !e.pain && !s.checkIn.pain && !s.checkIn.alarm && !s.checkIn.light && e.complete && e.prescription.sets == p.sets && e.prescription.upper == p.upper && e.sets.allSatisfy { ($0.reps ?? 0) >= p.upper && ($0.rir ?? -1) >= 2 }
         }
         let loads = pair.flatMap { $0.1.sets.compactMap(\.load) }
+        if good, p.increment == 0 {
+            return Advice(title:"Confirme o incremento do aparelho",detail:"Você consolidou as repetições. Em Ajustar exercício, informe o menor aumento disponível nesta máquina antes de eu sugerir uma nova carga.",suggested:last)
+        }
         if good, let load = loads.first, load > 0, loads.allSatisfy({ abs($0-load) < 0.01 }), p.increment > 0 {
             let candidate = load + p.increment
             if candidate / load <= 1.05 {
@@ -258,9 +276,10 @@ enum Coach {
         return d.sessions.filter { $0.started >= start && $0.started <= now && $0.completedSets > 0 }.count
     }
     static func validate(_ d: AppData) -> Bool {
+        guard d.profile.gym?.valid ?? true else { return false }
         guard d.schema == 1, (2...4).contains(d.profile.days), [30,45,60].contains(d.profile.minutes), (0...120).contains(d.profile.age), d.sessions.count <= 20000, d.routines.count <= 30 else { return false }
         guard Set(d.routines.map(\.id)).count == d.routines.count, Set(d.sessions.map(\.id)).count == d.sessions.count, Set(d.measurements.map(\.id)).count == d.measurements.count else { return false }
-        let routinesValid = d.routines.allSatisfy { r in r.exercises.count <= 30 && r.exercises.allSatisfy { p in (1...8).contains(p.sets) && (1...50).contains(p.lower) && (p.lower...50).contains(p.upper) && (15...600).contains(p.rest) && p.increment.isFinite && (0.1...20).contains(p.increment) } }
+        let routinesValid = d.routines.allSatisfy { r in r.exercises.count <= 30 && r.exercises.allSatisfy { p in (1...8).contains(p.sets) && (1...50).contains(p.lower) && (p.lower...50).contains(p.upper) && (15...600).contains(p.rest) && p.increment.isFinite && (0...20).contains(p.increment) } }
         let sessions = d.sessions + (d.active.map { [$0] } ?? [])
         return routinesValid && sessions.allSatisfy { s in s.exercises.count <= 30 && s.exercises.allSatisfy { e in e.sets.count <= 8 && e.sets.allSatisfy { !$0.done || $0.valid } } } && d.measurements.allSatisfy { $0.weight.isFinite && (20...350).contains($0.weight) && ($0.waist == nil || (30...250).contains($0.waist!)) }
     }

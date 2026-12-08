@@ -142,4 +142,59 @@ check(!PulseReading(bpm:Double.nan,date:pulseNow,source:"Saúde",origin:.health)
 check(PulseReading.fromWatch(bpm:100,timestamp:nil,now:pulseNow) == nil,"transmissão sem horário de medição não finge dado ao vivo")
 let delayed = PulseReading.fromWatch(bpm:100,timestamp:pulseNow.addingTimeInterval(-120).timeIntervalSince1970,now:pulseNow)
 check(delayed != nil && !delayed!.isLive(at:pulseNow),"reenvio de amostra antiga não renova sua validade")
+let photographed = GymEquipment()
+check(photographed.machines == ["tg-chest-incline"] && !photographed.dumbbells && !photographed.bench,"foto confirma somente Chest Incline, sem inventar acessórios")
+check(!photographed.readyForPlan && photographed.missingGroups.count == 2,"uma máquina de peito não libera ficha completa")
+var gymProfile = Profile(name:"Teste",age:40,restriction:"Não",ready:true,screeningAlarm:"Não")
+gymProfile.equipment = GymEquipment.label; gymProfile.gym = photographed
+check(Coach.generate(gymProfile).isEmpty,"inventário incompleto não gera treino desequilibrado")
+gymProfile.gym = GymEquipment(machines:["tg-chest-incline","tg-legpress","tg-row"])
+let minimalGymPlans = Coach.generate(gymProfile)
+check(minimalGymPlans.count == 3,"três aparelhos confirmados permitem ficha semanal completa")
+let allowedGymIDs = GymCatalog.availableIDs(gymProfile.gym!)
+check(minimalGymPlans.flatMap(\.exercises).allSatisfy { allowedGymIDs.contains($0.exercise.id) },"ficha usa somente aparelhos e recursos confirmados")
+check(minimalGymPlans.allSatisfy { Set($0.exercises.map { $0.exercise.id }).count == $0.exercises.count },"alternativas não duplicam aparelho dentro da sessão")
+check(minimalGymPlans.allSatisfy { $0.exercises.contains { $0.exercise.id == "tg-chest-incline" } },"Chest Incline confirmado entra nas sessões de corpo inteiro")
+check(minimalGymPlans.flatMap(\.exercises).allSatisfy { $0.exercise.equipment != "Halteres" },"halteres não confirmados ficam fora da ficha")
+check(!Catalog.available(for:gymProfile).contains { $0.id == "tg-lat" || $0.id == "chest" },"catálogo filtrado não sugere aparelho desconhecido nem variante genérica")
+check(Catalog.alternatives(Catalog.get("tg-chest-incline"),profile:gymProfile).isEmpty,"troca equivalente respeita inventário")
+var fullGym = GymEquipment(machines:GymCatalog.exercises.map(\.id),dumbbells:true,bench:true)
+gymProfile.gym = fullGym
+check(Catalog.alternatives(Catalog.get("tg-chest-incline"),profile:gymProfile).contains { $0.id == "tg-chest" },"Chest Press vira alternativa somente quando confirmado")
+check(Catalog.get("tg-legcurl").name.contains("sentada") && Catalog.get("tg-legcurl").illustrationID == "tg-legcurl","flexora sentada tem identidade e ilustração próprias")
+var everyScheduleValid = true
+for days in 2...4 { for minutes in [30,45,60] {
+    gymProfile.days = days; gymProfile.minutes = minutes
+    let routines = Coach.generate(gymProfile)
+    everyScheduleValid = everyScheduleValid && routines.count == days && routines.allSatisfy { !$0.exercises.isEmpty && $0.exercises.count <= (minutes == 30 ? 4 : (minutes == 45 ? 6 : 7)) }
+} }
+check(everyScheduleValid,"Technogym respeita todas as combinações de dias e duração")
+gymProfile.restriction = "Sim"
+check(Coach.generate(gymProfile).isEmpty,"equipamento confirmado não contorna restrição de saúde")
+gymProfile.restriction = "Não"; gymProfile.screeningAlarm = "Sim"
+check(Coach.generate(gymProfile).isEmpty,"equipamento confirmado não contorna sintomas de alerta")
+gymProfile.screeningAlarm = "Não"
+var gymData = data; gymData.profile = gymProfile
+let machineSession = Coach.makeSession(minimalGymPlans[0],data:gymData,checkIn:CheckIn())
+check(machineSession.exercises.first { $0.prescription.exercise.id == "tg-legpress" }!.sets.allSatisfy { $0.load == nil },"carga do leg press genérico não migra para outra máquina")
+check(Coach.advice(Prescription(exercise:Catalog.get("tg-legpress")),data:gymData).suggested == nil,"histórico genérico não recomenda peso na Selection")
+let gymRestored = try JSONDecoder().decode(AppData.self,from:JSONEncoder().encode(gymData))
+check(gymRestored == gymData && Coach.validate(gymRestored),"backup preserva inventário e histórico anterior")
+var oldJSON = try JSONSerialization.jsonObject(with:JSONEncoder().encode(gymProfile)) as! [String:Any]
+oldJSON.removeValue(forKey:"gym"); oldJSON["equipment"] = "Academia completa"
+let oldProfile = try JSONDecoder().decode(Profile.self,from:JSONSerialization.data(withJSONObject:oldJSON))
+check(oldProfile.gym == nil && oldProfile.eligible,"perfil da versão 1.3 continua válido sem inventário")
+fullGym.machines.append("inexistente"); gymData.profile.gym = fullGym
+check(!Coach.validate(gymData),"backup com aparelho desconhecido é rejeitado")
+let duplicates = GymEquipment(machines:["tg-chest-incline","tg-chest-incline","tg-legpress","tg-row"])
+check(!duplicates.valid,"inventário duplicado é rejeitado")
+check(minimalGymPlans.flatMap(\.exercises).filter { $0.exercise.isTechnogym }.allSatisfy { $0.increment == 0 },"incremento de torre de pesos não é inventado")
+var tgPrescription = minimalGymPlans[0].exercises[0]
+var progressionData = AppData(profile:gymProfile)
+progressionData.sessions = [2.0,4.0].map { days in
+    Session(routineID:UUID(),name:"Concluído",started:Date().addingTimeInterval(-days*86400),ended:Date().addingTimeInterval(-days*86400+1800),exercises:[ExerciseRecord(prescription:tgPrescription,sets:[SetRecord(load:40,reps:12,rir:3,done:true),SetRecord(load:40,reps:12,rir:3,done:true)])])
+}
+check(Coach.advice(tgPrescription,data:progressionData).kind != "increase","sem incremento confirmado não recomenda aumento mesmo com bom histórico")
+tgPrescription.increment = 1
+check(Coach.advice(tgPrescription,data:progressionData).suggested == 41,"incremento confirmado habilita regra existente de progressão")
 print("\(checks) verificações passaram.")

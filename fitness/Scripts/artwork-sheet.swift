@@ -5,7 +5,7 @@ import ImageIO
 import UniformTypeIdentifiers
 let root = URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
 let items = try JSONSerialization.jsonObject(with:Data(contentsOf:root.appendingPathComponent("Scripts/artwork.json"))) as! [[String:Any]]
-let width = 1100, height = 1900
+let width = 1100, height = ((items.count + 4) / 5) * 190
 let context = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
 context.setFillColor(CGColor(gray:0.10,alpha:1)); context.fill(CGRect(x:0,y:0,width:width,height:height))
 for (i,item) in items.enumerated() {

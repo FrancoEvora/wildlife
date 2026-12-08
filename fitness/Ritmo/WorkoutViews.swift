@@ -108,7 +108,7 @@ struct ExerciseSessionCard: View {
                     Menu {
                         Button("Imagens, execução e músculos",systemImage:"info.circle") { guide = true }
                         Button("Ouvir instruções",systemImage:"speaker.wave.2") { let u = AVSpeechUtterance(string:r.prescription.exercise.cue); u.voice = AVSpeechSynthesisVoice(language:"pt-BR"); speech.speak(u) }
-                        Button("Trocar por equivalente",systemImage:"arrow.triangle.2.circlepath") { replace = true }.disabled(r.pain || r.sets.contains(where: { $0.done }) || Catalog.alternatives(r.prescription.exercise,equipment:store.data.profile.equipment).isEmpty)
+                        Button("Trocar por equivalente",systemImage:"arrow.triangle.2.circlepath") { replace = true }.disabled(r.pain || r.sets.contains(where: { $0.done }) || Catalog.alternatives(r.prescription.exercise,profile:store.data.profile).isEmpty)
                     } label: { Image(systemName:"ellipsis.circle").font(.title2).frame(width:44,height:44) }
                 }
                 Button("Ver execução e músculos",systemImage:"photo.on.rectangle") { guide = true }
@@ -125,8 +125,8 @@ struct ExerciseSessionCard: View {
                 if r.pain { Text("Interrompa este exercício. Não use a troca automática para contornar uma dor; procure avaliação.").foregroundStyle(.orange).font(.subheadline) }
             }.panel()
             .sheet(isPresented:$guide) { ExerciseGuideView(exercise:r.prescription.exercise) }
-            .sheet(isPresented:$replace) { ExercisePicker(choices:Catalog.alternatives(r.prescription.exercise,equipment:store.data.profile.equipment)) { e in
-                var p = r.prescription; p.exercise = e
+            .sheet(isPresented:$replace) { ExercisePicker(choices:Catalog.alternatives(r.prescription.exercise,profile:store.data.profile)) { e in
+                var p = r.prescription; p.exercise = e; p.increment = e.isTechnogym ? 0 : 1
                 store.data.active?.exercises[index] = ExerciseRecord(prescription:p,sets:(0..<p.sets).map { _ in SetRecord() })
                 store.save()
             } }

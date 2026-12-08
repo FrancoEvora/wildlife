@@ -1512,5 +1512,40 @@
     ],
     "license": "CC BY-SA 4.0",
     "modifications": "None"
+  },
+  "technogymReferences": {
+    "note": "Generic illustrations are not images of Technogym models. Chest Incline photo provided by the user; separate from licensed artwork.",
+    "illustrations": [
+      {
+        "name": "guide-tg-legcurl-1",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-leg-curl/frame-1.png",
+        "sha": "271a77fa20323481b78936420e8ec5f5c0313992"
+      },
+      {
+        "name": "guide-tg-legcurl-2",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/seated-leg-curl/frame-2.png",
+        "sha": "bdb5791cc416d43c61cd67f8cc83deb2a5059aa5"
+      },
+      {
+        "name": "guide-tg-legextension-1",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/leg-extension/frame-1.png",
+        "sha": "c1c9c74da17557e4ba0d14e892dcdcfc1ff5b60d"
+      },
+      {
+        "name": "guide-tg-legextension-2",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/leg-extension/frame-2.png",
+        "sha": "b62688c085a81ea8d2bd00c73135846448232aac"
+      },
+      {
+        "name": "guide-tg-row-1",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-row/frame-1.png",
+        "sha": "5f9fbd2e62129d5d409bf3aadee2169aa7edf11a"
+      },
+      {
+        "name": "guide-tg-row-2",
+        "url": "https://raw.githubusercontent.com/bryllim/workout-guide/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets/machine-row/frame-2.png",
+        "sha": "ebeba5c0b34d69624a7d1859471fd195f111ba36"
+      }
+    ]
   }
 }

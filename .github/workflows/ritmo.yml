@@ -28,7 +28,7 @@ jobs:
       - name: Testar regras e persistencia
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
         run: |
-          swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Tests/main.swift -o /tmp/ritmo-tests
+          swiftc Shared/WatchWire.swift Ritmo/Core.swift Ritmo/PulseReading.swift Ritmo/GymCatalog.swift Tests/main.swift -o /tmp/ritmo-tests
           /tmp/ritmo-tests
       - name: Gerar projeto
         run: |
@@ -58,14 +58,15 @@ jobs:
           assert info['WKCompanionAppBundleIdentifier'] == 'br.com.ritmo.personal'
           assert info['WKApplication']
           assert (app / 'Assets.car').is_file()
+          assert Path('Ritmo/Assets.xcassets/gym-chest-incline.imageset/reference.jpg').is_file()
           print('IPA: iPhone, companion Watch e imagens compiladas presentes.')
           PYVERIFY
           cd build/ipa
-          /usr/bin/zip -qr ../Ritmo-1.3.ipa Payload
+          /usr/bin/zip -qr ../Ritmo-1.4.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: Ritmo-iPhone
-          path: fitness/build/Ritmo-1.3.ipa
+          path: fitness/build/Ritmo-1.4.ipa
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:

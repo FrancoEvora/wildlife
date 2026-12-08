@@ -16,12 +16,25 @@ final class AssessmentTests: XCTestCase {
             XCTAssertTrue(button.isHittable,"Botão acessível: \(id)"); button.tap()
         }
         tap("assessment-next")
+        tap("assessment-technogym")
+        tap("gym-photo-guide")
+        XCTAssertTrue(app.images["Foto do Chest Incline da sua academia"].waitForExistence(timeout:10))
+        let machine = XCTAttachment(screenshot:app.screenshot()); machine.name = "Chest Incline da academia"; machine.lifetime = .keepAlways; add(machine)
+        app.buttons["Fechar"].tap()
+        tap("gym-tg-legpress")
+        tap("gym-tg-row")
+        tap("gym-tg-legcurl")
+        tap("gym-tg-shoulder")
+        let ready = app.descendants(matching:.any)["gym-ready"]
+        for _ in 0..<3 { if ready.exists { break }; app.swipeUp() }
+        XCTAssertTrue(ready.exists)
         tap("assessment-next")
         tap("restriction-no")
         tap("alarm-no")
         tap("assessment-next")
         XCTAssertTrue(app.descendants(matching:.any)["assessment-ready"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["A · Corpo inteiro"].exists)
+        XCTAssertTrue(app.staticTexts["Chest Incline · Supino inclinado"].exists)
         let plan = XCTAttachment(screenshot:app.screenshot()); plan.name = "Ficha pronta pela Arisa"; plan.lifetime = .keepAlways; add(plan)
         tap("assessment-start")
         let start = app.buttons["Começar treino"]
@@ -31,6 +44,7 @@ final class AssessmentTests: XCTestCase {
         XCTAssertTrue(app.buttons["Salvar e sair"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts["guided-target"].waitForExistence(timeout:10))
         XCTAssertEqual(app.staticTexts["guided-target"].label,"Faça 8 repetições")
+        XCTAssertEqual(app.staticTexts["guided-exercise"].label,"Leg Press · Prensa de pernas")
         let active = XCTAttachment(screenshot:app.screenshot()); active.name = "Primeiro treino iniciado"; active.lifetime = .keepAlways; add(active)
         tap("guided-record")
         let load = app.textFields["guided-load"]

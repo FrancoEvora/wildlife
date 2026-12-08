@@ -81,6 +81,7 @@ struct SessionDetail: View {
 struct SettingsView: View {
     @EnvironmentObject var store: TrainingStore
     @State private var profile = false
+    @State private var gym = false
     @State private var export = false
     @State private var importing = false
     @State private var pending: AppData? = nil
@@ -93,6 +94,7 @@ struct SettingsView: View {
                 LabeledContent("Objetivo",value:"Massa muscular + reduzir gordura")
                 LabeledContent("Disponibilidade",value:"\(store.data.profile.days) dias · \(store.data.profile.minutes) min")
                 Button("Rever avaliação e ficha") { profile = true }
+                Button("Minha academia · Technogym Selection") { gym = true }
             }
             Section("Apple Watch e Saúde") { NavigationLink { WatchStatusView() } label: { Label("Batimentos e Apple Saúde",systemImage:"heart.fill") } }
             Section("Durante o treino") {
@@ -109,9 +111,10 @@ struct SettingsView: View {
                 Link("Referência: treinamento de força · ACSM 2026",destination:URL(string:"https://acsm.org/resistance-training-guidelines-update-2026/")!)
                 Text("As regras específicas do aplicativo são escolhas conservadoras de implementação, não um protocolo validado pela ACSM. Valide sua ficha com um profissional de educação física.").font(.caption).foregroundStyle(.secondary)
             }
-            Section { Text("Ritmo 1.3 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
+            Section { Text("Ritmo 1.4 · iPhone\nFunciona offline. Não mede gordura corporal nem avalia execução pela câmera. Calorias, quando disponíveis, são estimativas do Apple Watch.").foregroundStyle(.secondary) }
         }.navigationTitle("Ajustes")
         .sheet(isPresented:$profile) { ProfileView(initial:store.data.profile) }
+        .sheet(isPresented:$gym) { GymSetupView(initial:store.data.profile.gym) }
         .fileExporter(isPresented:$export,document:backup,contentType:.json,defaultFilename:"Ritmo-backup") { result in if case .failure(let e) = result { notice = "Exportação não concluída: \(e.localizedDescription)" } }
         .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
             do {

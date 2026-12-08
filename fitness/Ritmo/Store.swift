@@ -35,7 +35,7 @@ import UserNotifications
         data = value; readFailed = false; error = nil; WatchBridge.shared.publish(data)
     }
     @discardableResult func configure(_ profile: Profile) -> Bool {
-        guard !readFailed, profile.assessmentComplete else { return false }
+        guard !readFailed, data.active == nil, profile.assessmentComplete else { return false }
         let previous = data
         data.profile = profile
         if profile.eligible { data.routines = Coach.generate(profile) }
