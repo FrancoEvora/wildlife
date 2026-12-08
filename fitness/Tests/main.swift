@@ -274,5 +274,9 @@ var badCardio = cardioData; badCardio.activeCardio?.accumulated = .nan
 check(!Coach.validate(badCardio),"backup rejeita duração não finita")
 check(HealthAccessIssue.missingEntitlement("Missing com.apple.developer.healthkit entitlement."),"diagnóstico reconhece exatamente o erro do iPhone")
 check(!HealthAccessIssue.missingEntitlement("No data available") && !HealthAccessIssue.missingEntitlement("Authorization denied"),"ausência de dados ou permissão não é confundida com assinatura")
+check(Coach.weeklyExplanation(cardioData).contains("A · Superiores") && !Coach.weeklyExplanation(cardioData).contains("3 sessões de corpo inteiro"),"Arisa descreve a ficha real e não a divisão antiga")
+check(Coach.cardioExplanation(cardioData).contains("Bike indoor"),"Arisa usa o aeróbico calculado no contexto da orientação")
+var restrictedCardio = cardioData; restrictedCardio.profile.restriction = "Sim"
+check(Coach.cardioExplanation(restrictedCardio).contains("suspensa"),"chat não usa aeróbico de ficha antiga para contornar nova restrição")
 print("\(checks) verificações passaram.")
 
