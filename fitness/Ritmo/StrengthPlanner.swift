@@ -71,7 +71,7 @@ extension Coach {
     }
     static func cardioExplanation(_ data: AppData) -> String {
         guard data.profile.eligible else { return "A orientação automática de aeróbicos está suspensa. Revise sua avaliação de saúde antes de continuar." }
-        guard let plan = next(data)?.cardio ?? CardioCoach.prescription(data.profile,index:(data.cardioSessions ?? []).count,separate:data.profile.cardio?.placement == .separate) else {
+        guard let plan = CardioCoach.nextPlan(data) else {
             return "Inclua as atividades aeróbicas na avaliação e confirme os aparelhos disponíveis. A geração depende das respostas de saúde; não crio sessões para contornar dor ou restrições."
         }
         return "A atividade sugerida é \(plan.activity.name), por \(plan.minutes) minutos: \(plan.outline). \(plan.intensity). Abra Aeróbicos na aba Hoje e use o cronômetro. Você registrou \(Int(CardioCoach.weeklySeconds(data)/60)) minutos de aeróbicos nesta semana. O app não precisa da pulsação para orientar essa sessão."

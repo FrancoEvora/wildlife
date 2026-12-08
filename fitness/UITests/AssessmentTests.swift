@@ -100,5 +100,6 @@ final class AssessmentTests: XCTestCase {
         tap("cardio-save")
         XCTAssertTrue(app.staticTexts["cardio-weekly"].waitForExistence(timeout:10))
         XCTAssertFalse(app.buttons["cardio-resume-session"].exists)
+        XCTAssertFalse(app.staticTexts["Aeróbico da última sessão de força"].exists)
     }
 }

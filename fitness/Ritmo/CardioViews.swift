@@ -45,7 +45,7 @@ struct CardioHubView: View {
     @State private var selected: CardioPrescription? = nil
     @State private var training = false
     @State private var assessment = false
-    private var nextPlan: CardioPrescription? { CardioCoach.prescription(store.data.profile,index:(store.data.cardioSessions ?? []).count,separate:store.data.profile.cardio?.placement == .separate) }
+    private var nextPlan: CardioPrescription? { CardioCoach.nextPlan(store.data) }
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
@@ -58,15 +58,8 @@ struct CardioHubView: View {
                         Button("Continuar aeróbico") { training = true }.buttonStyle(.borderedProminent).foregroundStyle(.black).accessibilityIdentifier("cardio-resume-session")
                     }.panel()
                 } else if let nextPlan {
-                    if let pending = store.data.pendingCardio {
-                        VStack(alignment:.leading,spacing:12) {
-                            Text("Aeróbico da última sessão de força").font(.caption.bold()).foregroundStyle(Style.green)
-                            CardioPlanSummary(plan:pending)
-                            Button("Preparar aeróbico da ficha") { selected = pending }.disabled(store.data.active != nil)
-                        }.panel()
-                    }
                     VStack(alignment:.leading,spacing:12) {
-                        Text("Próxima atividade sugerida").font(.caption.bold()).foregroundStyle(Style.green)
+                        Text(store.data.pendingCardio?.id == nextPlan.id ? "Aeróbico da última sessão de força" : "Próxima atividade sugerida").font(.caption.bold()).foregroundStyle(Style.green)
                         CardioPlanSummary(plan:nextPlan)
                         Button("Preparar aeróbico") { selected = nextPlan }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(store.data.active != nil || store.readFailed).accessibilityIdentifier("cardio-prepare")
                         Text(store.data.profile.weeklyOutline).font(.caption).foregroundStyle(.secondary)
@@ -74,7 +67,7 @@ struct CardioHubView: View {
                     VStack(alignment:.leading,spacing:12) {
                         Text("Escolher outra atividade confirmada").font(.headline)
                         ForEach(store.data.profile.cardio?.activities ?? []) { activity in
-                            Button(activity.name,systemImage:activity.symbol) { var p = nextPlan; p.id = UUID(); p.activity = activity; selected = p }.disabled(store.data.active != nil || store.readFailed)
+                            Button(activity.name,systemImage:activity.symbol) { var p = nextPlan; p.activity = activity; selected = p }.disabled(store.data.active != nil || store.readFailed)
                         }
                     }.panel()
                 } else {

@@ -278,5 +278,14 @@ check(Coach.weeklyExplanation(cardioData).contains("A · Superiores") && !Coach.
 check(Coach.cardioExplanation(cardioData).contains("Bike indoor"),"Arisa usa o aeróbico calculado no contexto da orientação")
 var restrictedCardio = cardioData; restrictedCardio.profile.restriction = "Sim"
 check(Coach.cardioExplanation(restrictedCardio).contains("suspensa"),"chat não usa aeróbico de ficha antiga para contornar nova restrição")
+var pendingData = AppData(profile:mixed,routines:Coach.generate(mixed))
+pendingData.profile.cardio?.regular = true
+let easyPending = CardioPrescription(activity:.bike,minutes:10,easy:true)
+pendingData.pendingCardio = easyPending
+check(CardioCoach.nextPlan(pendingData) == easyPending,"aeróbico pendente tem prioridade e preserva esforço leve após pernas")
+check(Coach.cardioExplanation(pendingData).contains("Leve"),"Arisa e tela de aeróbico orientam a mesma atividade pendente")
+pendingData.profile.cardio?.activities.append(.walk)
+var alternativePending = CardioCoach.nextPlan(pendingData)!; alternativePending.activity = .walk
+check(pendingData.beginCardio(alternativePending,check:CheckIn(),now:moment) && pendingData.finishCardio(effort:3,note:"",now:moment.addingTimeInterval(60)) && pendingData.pendingCardio == nil,"trocar a modalidade e concluir consome a atividade pendente sem duplicar indicação")
 print("\(checks) verificações passaram.")
 

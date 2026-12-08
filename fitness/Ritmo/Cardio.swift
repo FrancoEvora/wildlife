@@ -54,6 +54,11 @@ struct CardioSession: Codable, Equatable, Identifiable {
     var valid: Bool { plan.valid && accumulated.isFinite && (0...21600).contains(accumulated) && (effort == nil || (0...10).contains(effort!)) && (ended == nil || (runningSince == nil && accumulated > 0 && ended! >= started)) }
 }
 enum CardioCoach {
+    static func nextPlan(_ data: AppData) -> CardioPrescription? {
+        guard data.profile.eligible, let preferences = data.profile.cardio, preferences.enabled, preferences.valid else { return nil }
+        if let pending = data.pendingCardio, pending.valid, preferences.activities.contains(pending.activity) { return pending }
+        return prescription(data.profile,index:(data.cardioSessions ?? []).count,separate:preferences.placement == .separate)
+    }
     static func duration(_ p: Profile,separate: Bool) -> Int {
         let regular = p.cardio?.regular == true
         if separate { return regular ? 25 : 15 }
