@@ -13,7 +13,7 @@ struct ProgressViewScreen: View {
             VStack(alignment:.leading,spacing:20) {
                 Text("Evolução de verdade").font(.largeTitle.bold())
                 Text("Consistência, força e medidas. Um número isolado não conta toda a história.").foregroundStyle(.secondary)
-                if store.data.sessions.isEmpty { ContentUnavailableView("Seu histórico começa no primeiro treino",systemImage:"chart.xyaxis.line",description:Text("Conclua uma sessão para acompanhar cargas e frequência.")) }
+                if store.data.sessions.isEmpty { ContentUnavailableView("Seu histórico de musculação começa aqui",systemImage:"chart.xyaxis.line",description:Text("Conclua uma sessão para acompanhar cargas e frequência.")) }
                 else {
                     VStack(alignment:.leading,spacing:12) {
                         Text("Carga por exercício").font(.headline)

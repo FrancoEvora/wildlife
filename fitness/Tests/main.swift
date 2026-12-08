@@ -226,6 +226,8 @@ mixed.cardio = CardioPreferences(activities:[.bike,.walk])
 let combined = Coach.generate(mixed)
 check(combined.allSatisfy { $0.cardio != nil } && combined[0].cardio?.activity == .bike && combined[1].cardio?.activity == .walk,"aeróbicos alternam somente atividades confirmadas")
 check(combined.allSatisfy { ($0.cardio?.minutes ?? 0) == 10 && $0.cardio!.easy },"início de aeróbicos é curto e leve")
+var longerCombined = mixed; longerCombined.minutes = 60; longerCombined.experience = "Treino com regularidade"; longerCombined.cardio?.regular = true
+check(Coach.generate(longerCombined).allSatisfy { $0.exercises.count <= 5 && $0.cardio?.minutes == 20 },"sessão longa com três séries reserva preparação e vinte minutos de aeróbico")
 check(CardioCoach.separatePlans(mixed).isEmpty,"aeróbico após força não acrescenta dias sem escolha")
 mixed.minutes = 30
 check(Coach.generate(mixed).allSatisfy { $0.exercises.count <= 3 && $0.cardio?.minutes == 10 },"trinta minutos reservam tempo para força e aeróbico")

@@ -22,8 +22,10 @@ enum StrengthPlanner {
         ]
         let hasCardio = profile.cardio?.enabled == true && profile.cardio?.placement == .afterStrength
         let strengthMinutes = profile.minutes - (hasCardio ? CardioCoach.duration(profile,separate:false) : 0)
-        let limit = strengthMinutes <= 20 ? 3 : (strengthMinutes <= 30 ? 4 : (strengthMinutes < 60 ? 6 : 7))
+        let cap = strengthMinutes <= 20 ? 3 : (strengthMinutes <= 30 ? 4 : (strengthMinutes < 60 ? 6 : 7))
         let sets = profile.experience == "Treino com regularidade" && strengthMinutes >= 35 ? 3 : 2
+        // Reserve preparation/transitions; three-set exercises need more time.
+        let limit = max(3,min(cap,(strengthMinutes-5)/(sets == 3 ? 7 : 5)))
         func make(_ name: String,_ focus: String,_ slots: [String],index: Int,volumeDay: Bool = false) -> Routine {
             var ids: [String] = []
             for slot in slots {
