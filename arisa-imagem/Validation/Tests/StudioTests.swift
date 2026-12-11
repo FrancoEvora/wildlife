@@ -132,8 +132,27 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(portrait.modelName, "Realistic Vision 5.1")
         XCTAssertFalse(FaceDetail.faces(in: portrait.image).isEmpty)
         try record(portrait.image, title: "Fotografia-Camisa-Branca")
+
+        // Inspect the photographic style of a brief figure-study prompt before retouching.
+        // Export only the face crop used for the visual comparison.
+        await MainActor.run {
+            studio.prompt = "A nude adult woman"
+            studio.seedInput = "172203"
+            studio.refineFaces = false
+            studio.generate()
+        }
+        while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
+        let (studyResult, studyError) = await MainActor.run { (studio.artwork, studio.message) }
+        let study = try XCTUnwrap(studyResult, studyError ?? "")
+        XCTAssertEqual(study.title, "A nude adult woman")
+        XCTAssertEqual(study.modelName, "Realistic Vision 5.1")
+        let region = try XCTUnwrap(FaceDetail.faces(in: study.image).first, "No face found in the photographic study")
+        let face = try XCTUnwrap(study.image.cropping(to: region.integral))
+        try record(face, title: "Estudo-Recorte-Facial")
+
         await MainActor.run {
             studio.engine = .free
+            studio.refineFaces = true
             studio.prompt = "Uma mulher de vestido preto. Corpo inteiro."
             studio.seedInput = "1714432173"
             studio.steps = 20
