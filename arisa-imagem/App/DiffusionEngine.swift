@@ -4,16 +4,20 @@ import Foundation
 import StableDiffusion
 
 enum DiffusionEngine {
-    static func generate(prompt: String, steps: Int, seed: UInt32, resources: URL, faceInput: CGImage? = nil,
-                         onStep: (Int, Int) -> Void) throws -> CGImage {
+    static func makePipeline(resources: URL) throws -> StableDiffusionPipeline {
         let ml = MLModelConfiguration()
         #if targetEnvironment(simulator)
         ml.computeUnits = .cpuOnly
         #else
         ml.computeUnits = .cpuAndNeuralEngine
         #endif
-        let pipeline = try StableDiffusionPipeline(resourcesAt: resources, controlNet: [],
-                                                   configuration: ml, reduceMemory: true)
+        return try StableDiffusionPipeline(resourcesAt: resources, controlNet: [],
+                                           configuration: ml, disableSafety: true, reduceMemory: true)
+    }
+
+    static func generate(prompt: String, steps: Int, seed: UInt32, resources: URL, faceInput: CGImage? = nil,
+                         onStep: (Int, Int) -> Void) throws -> CGImage {
+        let pipeline = try makePipeline(resources: resources)
         defer { pipeline.unloadResources() }
         try Task.checkCancellation()
         try pipeline.loadResources()
@@ -37,11 +41,8 @@ enum DiffusionEngine {
             return !Task.isCancelled
         }
         try Task.checkCancellation()
-        guard let frame = output.first else {
+        guard let frame = output.first, let image = frame else {
             throw StudioError.message("O modelo não devolveu uma imagem. Tente outra descrição ou semente.")
-        }
-        guard let image = frame else {
-            throw StudioError.message("O verificador local do Stable Diffusion sinalizou esta imagem.")
         }
         return image
     }

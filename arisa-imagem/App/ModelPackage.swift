@@ -30,7 +30,7 @@ struct ModelPackage {
     var downloaded: Int64 { (try? fm.attributesOfItem(atPath: partial.path)[.size] as? NSNumber)?.int64Value ?? 0 }
 
     private func validResources(at url: URL) -> Bool {
-        let required = ["TextEncoder.mlmodelc", "Unet.mlmodelc", "VAEDecoder.mlmodelc", "SafetyChecker.mlmodelc"]
+        let required = ["TextEncoder.mlmodelc", "Unet.mlmodelc", "VAEDecoder.mlmodelc"]
         return required.allSatisfy {
             fm.fileExists(atPath: url.appendingPathComponent($0 + "/coremldata.bin").path)
         } && ["vocab.json", "merges.txt"].allSatisfy { fm.fileExists(atPath: url.appendingPathComponent($0).path) }
@@ -192,16 +192,6 @@ struct ModelPackage {
             }
         }
         guard let root = resourceRoot else { throw PackageError.invalidArchive }
-        if photographic {
-            guard let original = ModelPackage(directory: directory).ready else {
-                throw StudioError.message("Instale o modelo base antes do pacote fotográfico.")
-            }
-            let checker = "SafetyChecker.mlmodelc"
-            let destination = root.appendingPathComponent(checker)
-            if !fm.fileExists(atPath: destination.path) {
-                try fm.copyItem(at: original.appendingPathComponent(checker), to: destination)
-            }
-        }
         guard validResources(at: root) else { throw PackageError.invalidArchive }
         if fm.fileExists(atPath: installed.path) { try fm.removeItem(at: installed) }
         try fm.moveItem(at: root, to: installed)

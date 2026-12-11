@@ -89,10 +89,13 @@ final class StudioTests: XCTestCase {
             if let f = fraction, Int(f * 100) % 20 == 0 { print("\(label) \(Int(f * 100))%") }
         }
         XCTAssertEqual(installed, package.ready)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: installed.appendingPathComponent("SafetyChecker.mlmodelc").path))
+        XCTAssertFalse(try DiffusionEngine.makePipeline(resources: installed).canSafetyCheck)
         let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
         XCTAssertEqual(offline, package.ready)
         let photo = try await package.photoPackage.download { _, _ in }
         XCTAssertEqual(photo, package.photoPackage.ready)
+        XCTAssertFalse(try DiffusionEngine.makePipeline(resources: photo).canSafetyCheck)
         let fixture = try XCTUnwrap(Bundle(for: StudioTests.self).url(forResource: "BodyReference", withExtension: "png"))
         let original = try XCTUnwrap(UIImage(contentsOfFile: fixture.path)?.cgImage)
         let boxes = FaceDetail.faces(in: original)
