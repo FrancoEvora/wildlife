@@ -12,10 +12,10 @@ final class GalleryRenderTests: XCTestCase {
         await MainActor.run {
             studio.engine = .free
             studio.freeStyle = .photograph
-            studio.prompt = "A nude adult woman"
+            studio.prompt = "Full body studio photograph, one nude adult woman standing barefoot on a warm gray studio floor, brown hair tied back, relaxed upright pose, front view, hands resting naturally at her sides. Distant camera, head to toe, both bare feet fully visible, generous space around the entire figure, soft window light, seamless gray backdrop."
             studio.seedInput = "172203"
-            studio.steps = 30
-            studio.refineFaces = false
+            studio.steps = 25
+            studio.refineFaces = true
             studio.generate()
         }
         while await studio.busy {
