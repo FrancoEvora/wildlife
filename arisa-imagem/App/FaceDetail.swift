@@ -122,7 +122,7 @@ enum FaceDetail {
             let text = "Close-up photograph of one human face, natural eyes, individual eyelids, anatomically accurate nose and lips, subtle skin texture, faithful expression, realistic portrait photography"
             let enhanced = try DiffusionEngine.generate(prompt: text, steps: 32, seed: seed &+ UInt32(index),
                                                         resources: resources, faceInput: resized(cut, side: 512)) { step, total in
-                progress("Refinando rosto \\(index+1) de \\(subjects.count)", Double(step)/Double(total))
+                progress("Refinando rosto \(index + 1) de \(subjects.count)", Double(step)/Double(total))
             }
             if let patch = makePatch(enhanced, originalFace: face, crop: area) { patches.append(patch) }
         }

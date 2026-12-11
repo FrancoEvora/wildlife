@@ -117,7 +117,8 @@ final class StudioTests: XCTestCase {
         }
         let (result, message) = await MainActor.run { (studio.artwork, studio.message) }
         let art = try XCTUnwrap(result, message ?? "")
-        XCTAssertTrue([512, 2048].contains(art.image.width))
+        XCTAssertEqual(art.image.width, 2048)
+        XCTAssertTrue(art.note?.contains("1 rosto refinado.") == true, art.note ?? "No refinement note")
         try record(art.image, title: "Livre-Vestido-Preto")
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
     }
