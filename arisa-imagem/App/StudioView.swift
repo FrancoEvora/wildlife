@@ -47,6 +47,7 @@ struct StudioView: View {
                             Text("Repita a semente e os ajustes para recriar a composição.")
                                 .font(.footnote).foregroundStyle(.secondary)
                             if studio.engine != .landscape {
+                                Toggle("Refinar rostos pequenos", isOn: $studio.refineFaces)
                                 Picker("Passos", selection: $studio.steps) {
                                     ForEach([12, 20, 30], id: \.self) { Text("\($0) passos").tag($0) }
                                 }.pickerStyle(.segmented)

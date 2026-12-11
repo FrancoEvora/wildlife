@@ -4,7 +4,7 @@ import Foundation
 import StableDiffusion
 
 enum DiffusionEngine {
-    static func generate(prompt: String, steps: Int, seed: UInt32, resources: URL,
+    static func generate(prompt: String, steps: Int, seed: UInt32, resources: URL, faceInput: CGImage? = nil,
                          onStep: (Int, Int) -> Void) throws -> CGImage {
         let ml = MLModelConfiguration()
         #if targetEnvironment(simulator)
@@ -26,6 +26,12 @@ enum DiffusionEngine {
         options.seed = seed
         options.guidanceScale = 7.5
         options.schedulerType = .dpmSolverMultistepScheduler
+        if let faceInput {
+            options.startingImage = faceInput
+            options.strength = 0.58
+            options.guidanceScale = 5.5
+            options.negativePrompt = "distorted face, fused lips, crossed eyes, asymmetric pupils, blurry eyes, duplicate features, waxy skin, painted face"
+        }
         let output = try pipeline.generateImages(configuration: options) { progress in
             onStep(progress.step + 1, progress.stepCount)
             return !Task.isCancelled

@@ -34,6 +34,7 @@ final class Studio: ObservableObject {
     @Published var scene: Landscape = .lake
     @Published var light: Daylight = .evening
     @Published var prompt = ""
+    @Published var refineFaces = true
     @Published var steps = 20
     @Published var seedInput = ""
     @Published private(set) var photoInstalled = false
@@ -197,6 +198,7 @@ final class Studio: ObservableObject {
 
     private func render(_ selectedRecipe: Recipe, seed: UInt32, values: [String: String]) {
         let modelFolder = ready
+        let refine = refineFaces && engine != .landscape
         let id = start(engine == .landscape ? "Gerando a paisagem" : "Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -244,7 +246,20 @@ final class Studio: ObservableObject {
                     title = prompt
                 }
                 try Task.checkCancellation()
-                let result = Artwork(recipe: selectedRecipe, image: image, title: title, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
+                var finalImage = image
+                if refine, let folder = modelFolder {
+                    let detail = try FaceDetail.apply(to: image, resources: folder, seed: usedSeed) { label, fraction in
+                        Task { @MainActor in self.update(label, fraction, id) }
+                    }
+                    finalImage = detail.image
+                    if detail.count > 0 {
+                        let label = detail.count == 1 ? "1 rosto refinado." : "\(detail.count) rostos refinados."
+                        note = [note, label].compactMap { $0 }.joined(separator: " ")
+                    } else if detail.detected > 0 {
+                        note = [note, "O recorte refinado não pôde ser alinhado."].compactMap { $0 }.joined(separator: " ")
+                    }
+                }
+                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

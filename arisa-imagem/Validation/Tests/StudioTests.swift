@@ -93,6 +93,15 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(offline, package.ready)
         let photo = try await package.photoPackage.download { _, _ in }
         XCTAssertEqual(photo, package.photoPackage.ready)
+        let fixture = try XCTUnwrap(Bundle(for: StudioTests.self).url(forResource: "BodyReference", withExtension: "png"))
+        let original = try XCTUnwrap(UIImage(contentsOfFile: fixture.path)?.cgImage)
+        let boxes = FaceDetail.faces(in: original)
+        print("Fixture face boxes:", boxes)
+        XCTAssertFalse(boxes.isEmpty, "No face detected in the released 1.2 image")
+        let detail = try FaceDetail.apply(to: original, resources: photo, seed: 1_714_432_173) { _, _ in }
+        XCTAssertEqual(detail.count, 1)
+        XCTAssertEqual(detail.image.width, 2048)
+        if detail.count > 0 { try record(detail.image, title: "Vestido-Rosto-Refinado") }
         let studio = await MainActor.run { Studio(packageOverride: package) }
         let photographic = await studio.photoInstalled
         XCTAssertTrue(photographic)
@@ -108,7 +117,7 @@ final class StudioTests: XCTestCase {
         }
         let (result, message) = await MainActor.run { (studio.artwork, studio.message) }
         let art = try XCTUnwrap(result, message ?? "")
-        XCTAssertEqual(art.image.width, 512)
+        XCTAssertTrue([512, 2048].contains(art.image.width))
         try record(art.image, title: "Livre-Vestido-Preto")
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
     }
