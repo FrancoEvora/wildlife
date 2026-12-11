@@ -1,4 +1,4 @@
-# Arisa Imagem 1.0
+# Arisa Imagem 1.1
 
 Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos diretamente do distribuidor. A geração recebe os parâmetros e devolve um PNG no próprio aparelho. O app solicita acesso de adição a Fotos quando você toca em **Salvar em Fotos**.
 
@@ -6,8 +6,10 @@ Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos 
 
 1. No Sideloadly, selecione o iPhone e assine o IPA com sua conta habitual.
 2. Na tela inicial **Pessoas**, toque em **Baixar modelo**. O pacote compartilhado com o modo Livre tem 1.565.721.769 bytes. Reserve cerca de 4 GB durante a instalação. Também é possível transferir o ZIP oficial para o iPhone e escolher **Importar o ZIP oficial de Arquivos**.
-3. Selecione quem aparece, o ambiente, a ação, a roupa, o estilo visual e o enquadramento. Para uma situação própria, use **Outro ambiente…**. As opções em português são convertidas em instruções para o modelo. No iOS 18 ou posterior, o botão de tradução opcional usa a tradução do sistema nos campos digitados e pode solicitar os idiomas na primeira utilização.
+3. Selecione quem aparece, o ambiente, a ação, a roupa, o estilo visual e o enquadramento. Para uma situação própria, use **Outro ambiente…**. As opções em português são convertidas em instruções para o modelo. Nos modos Pessoas e Livre, o app interpreta localmente descrições curtas de pessoa, roupa, cor e enquadramento. Para outras descrições identificadas como português, solicita a tradução do sistema no iOS 18 ou posterior. O iOS pode pedir a instalação do par português–inglês no primeiro uso.
 4. Toque em **Gerar imagem**. Depois de instalar os pesos, a geração funciona em modo avião. O modo **Livre** aceita uma descrição única. **Paisagens** inclui o modelo Horizonte e já pode ser usado desde a instalação do IPA.
+
+Em pedidos de corpo inteiro, o app orienta a composição e estima a posição da cabeça e dos tornozelos. Se a primeira imagem falhar nessa verificação, tenta a semente seguinte. A imagem escolhida exibe a semente usada e, quando necessário, um aviso de enquadramento. O detector não avalia a cor da roupa nem a correção de cada mão.
 
 Os modos Pessoas e Livre mantêm a verificação de imagem incluída na distribuição do modelo. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
 
@@ -21,7 +23,7 @@ Os modos Pessoas e Livre mantêm a verificação de imagem incluída na distribu
 
 Horizonte aprende a distribuição de contornos, posição e raio do disco solar para três cenários. O treino ajusta a média e 16 componentes principais por cenário usando 2.048 composições sintéticas por classe. O arquivo `Horizonte.mlmodel` contém 8.313 coeficientes. Recebe um vetor latente de 51 valores e devolve 163 parâmetros de composição. O renderizador Swift aplica a paleta de luz, desenha os contornos e finaliza a imagem. O gerador de pessoas usa os pesos pré-treinados publicados pela Apple. Nenhum ajuste com fotografias pessoais foi realizado. Horizonte também roda separadamente em Core ML com esse contrato de entrada e saída.
 
-No conjunto sintético de validação (128 amostras por classe), o raiz do erro quadrático médio para os parâmetros normalizados foi de 0,0223 para serras, 0,0082 para represas e 0,0118 para dunas. Essa métrica avalia a representação das composições dentro desse domínio.
+No conjunto sintético de validação (128 amostras por classe), a raiz do erro quadrático médio para os parâmetros normalizados foi de 0,0223 para serras, 0,0082 para represas e 0,0118 para dunas. Essa métrica avalia a representação das composições dentro desse domínio.
 
 O pacote de geração livre é verificado com SHA-256 antes da extração. A revisão usada é `04a6a0bdd66fb8da470c14e56d762343ef579d88`. [Distribuição e ficha do modelo](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized). [ZIP oficial utilizado pelo app](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/04a6a0bdd66fb8da470c14e56d762343ef579d88/coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled.zip).
 
