@@ -8,6 +8,14 @@ enum PromptLanguage {
         let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if input.isEmpty { return "" }
         let normalized = input.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+        let subjects = ["mulher": "woman", "homem": "man", "pessoa": "person"]
+        let words = normalized.components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
+        let bare = Array(words.drop(while: { ["um", "uma"].contains($0) }))
+        if !bare.isEmpty, let subject = subjects[bare[0]], bare.count <= 2 {
+            if bare.count == 1 { return "a " + subject }
+            if ["nu", "nua"].contains(bare[1]) { return "a nude " + subject }
+            if ["adulto", "adulta"].contains(bare[1]) { return "an adult " + subject }
+        }
         if let compact = fashionEnglish(normalized) { return compact }
         let ptWords = #"\b(uma|mulher|homem|vestido|corpo inteiro|usando|vestindo|com|numa|dois|duas|praia|cabelo|sentada|rua|camisa|preto|roupa|corpo|floresta|noite|pessoas|pessoa|fotografia|montanha|trilha)\b"#
         if normalized.range(of: ptWords, options: .regularExpression) != nil ||
@@ -41,12 +49,20 @@ enum Composition {
         text.range(of: #"\b(full[- ]body|full[- ]length|head[- ]to[- ]toe|head to foot|whole body|entire body)\b"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
-    static func instruction(_ text: String) -> String {
-        guard fullLength(text) else { return text }
-        if text.range(of: #"^a (woman|man|person) wearing a [a-z]+ (dress|shirt|blouse|coat|suit|jacket), full body$"#, options: .regularExpression) != nil {
+    static func simpleSolo(_ text: String) -> Bool {
+        let subject = #"^(?:a |an |one )?(?:(?:adult|older|young|nude|naked) )*(?:woman|man|person|model)(?: wearing (?:a |an )?[a-z -]+)?(?:, (?:full body|waist-up view))?[.!]?$"#
+        return text.range(of: subject, options: [.regularExpression, .caseInsensitive]) != nil &&
+            text.range(of: #"\b(and|with|beside|near|group|other|people|crowd|mirror)\b"#, options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
+    static func instruction(_ text: String, photographic: Bool = false) -> String {
+        guard fullLength(text) else {
+            return photographic ? "Contemporary photograph of " + text + ", optical detail, realistic textures, natural proportions" : text
+        }
+        if photographic, text.range(of: #"^a (woman|man|person) wearing a [a-z]+ (dress|shirt|blouse|coat|suit|jacket), full body$"#, options: .regularExpression) != nil {
             let outfit = text.replacingOccurrences(of: ", full body", with: "")
             return "Contemporary fashion catalog photograph of " + outfit + ", full length standing model, entire outfit and shoes in frame, camera several meters away, floor visible below the shoes, neutral studio backdrop, natural skin detail"
         }
-        return "Wide full-length shot, " + text + ", entire figure within the frame, space above the head, both feet visible with floor below the feet"
+        return (photographic ? "Contemporary full-length photograph, " : "Wide full-length shot, ") + text + ", entire figure within the frame, space above the head, both feet visible with floor below the feet"
     }
 }

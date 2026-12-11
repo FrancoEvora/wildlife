@@ -1,11 +1,11 @@
-# Arisa Imagem 1.4
+# Arisa Imagem 1.5
 
 Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos diretamente do distribuidor. A geração recebe os parâmetros e devolve um PNG no próprio aparelho. O app solicita acesso de adição a Fotos quando você toca em **Salvar em Fotos**.
 
 ## Usar no iPhone
 
 1. No Sideloadly, selecione o iPhone e assine o IPA com sua conta habitual.
-2. Na tela inicial **Pessoas**, toque em **Baixar modelo**. O pacote compartilhado com o modo Livre tem 1.565.721.769 bytes. Reserve cerca de 4 GB durante a instalação. Também é possível transferir o ZIP oficial para o iPhone e escolher **Importar o ZIP oficial de Arquivos**.
+2. Na tela **Pessoas** ou em **Livre → Fotografia**, toque em **Baixar modelo fotográfico**. O pacote Realistic Vision 5.1 tem 916.522.756 bytes e pode ser instalado diretamente. O app reconhece uma instalação anterior. Também é possível transferir o ZIP oficial para o iPhone e escolher **Importar o ZIP oficial de Arquivos**.
 3. Selecione quem aparece, o ambiente, a ação, a roupa, o estilo visual e o enquadramento. Para uma situação própria, use **Outro ambiente…**. As opções em português são convertidas em instruções para o modelo. Nos modos Pessoas e Livre, o app interpreta localmente descrições curtas de pessoa, roupa, cor e enquadramento. Para outras descrições identificadas como português, solicita a tradução do sistema no iOS 18 ou posterior. O iOS pode pedir a instalação do par português–inglês no primeiro uso.
 4. Toque em **Gerar imagem**. Depois de instalar os pesos, a geração funciona em modo avião. O modo **Livre** aceita uma descrição única. **Paisagens** inclui o modelo Horizonte e já pode ser usado desde a instalação do IPA.
 
@@ -13,7 +13,7 @@ Em pedidos de corpo inteiro, o app orienta a composição e estima a posição d
 
 Nos modos Pessoas e Livre, a geração e o refinamento facial usam o classificador opcional de conteúdo desativado. Os pacotes já instalados na versão 1.3 continuam compatíveis. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
 
-Para fotos de pessoas, toque em **Ativar modelo fotográfico · 917 MB** depois de instalar o pacote base. O app usa Realistic Vision 5.1 nos modos Pessoas e Livre após a instalação. [Pesos de SG161222](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE). [Distribuição Core ML por TokForge e licença](https://huggingface.co/darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit).
+Em **Livre**, **Fotografia** é o padrão e usa o Realistic Vision 5.1. **Seguir o texto** permite escolher o estilo na descrição e aproveita o modelo genérico quando instalado. Em cenas simples com uma pessoa, o app tenta outra composição se o detector identificar mais de um rosto ou mais de duas mãos. A detecção não avalia cada dedo. [Pesos de SG161222](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE). [Distribuição Core ML por TokForge e licença](https://huggingface.co/darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit).
 
 O ajuste **Refinar rostos pequenos** detecta rostos em recortes sobrepostos e usa o codificador de imagem do pacote instalado para reconstruir detalhes em um recorte de 512 × 512. O aplicativo alinha os traços detectados, suaviza a borda da região editada e exporta a cena com 2048 × 2048 quando pelo menos uma correção é aplicada. O restante da cena é ampliado. Em **Ajustes de geração**, você pode desligar esse tratamento.
 

@@ -23,8 +23,8 @@ jobs:
       - name: Entregar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Arisa-Imagem-1.4
-          path: arisa-imagem/output/Arisa-Imagem-1.4.ipa
+          name: Arisa-Imagem-1.5
+          path: arisa-imagem/output/Arisa-Imagem-1.5.ipa
           if-no-files-found: error
       - name: Instalar e testar os dois modelos no simulador iOS
         run: bash arisa-imagem/Validation/test-ios.sh

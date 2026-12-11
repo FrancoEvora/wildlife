@@ -21,6 +21,6 @@ for checkout in "$build_dir"/SourcePackages/checkouts/*; do
         if [[ -f "$notice" ]]; then cp "$notice" "$notices/$(basename "$checkout")-$(basename "$notice").txt"; fi
     done
 done
-(cd "$out" && ditto -c -k --norsrc --keepParent Payload Arisa-Imagem-1.4.ipa)
-unzip -tq "$out/Arisa-Imagem-1.4.ipa"
-shasum -a 256 "$out/Arisa-Imagem-1.4.ipa"
+(cd "$out" && ditto -c -k --norsrc --keepParent Payload Arisa-Imagem-1.5.ipa)
+unzip -tq "$out/Arisa-Imagem-1.5.ipa"
+shasum -a 256 "$out/Arisa-Imagem-1.5.ipa"

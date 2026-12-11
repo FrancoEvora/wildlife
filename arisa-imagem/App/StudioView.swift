@@ -31,13 +31,8 @@ struct StudioView: View {
                     landscapeControls
                 }
                 if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
-                if studio.engine != .landscape && studio.ready != nil && !studio.photoInstalled && !studio.busy {
-                    Button { studio.install(photographic: true) } label: {
-                        Label("Ativar modelo fotográfico · 917 MB", systemImage: "camera")
-                    }
-                }
-                if studio.engine != .landscape && studio.photoInstalled {
-                    Text("Realistic Vision 5.1 · SG161222 / Core ML por TokForge").font(.caption).foregroundStyle(.secondary)
+                if studio.engine == .people && studio.ready != nil {
+                    Text(studio.modelName).font(.footnote).foregroundStyle(.secondary)
                 }
                 if studio.engine == .landscape || studio.ready != nil {
                     DisclosureGroup("Ajustes de geração", isExpanded: $advanced) {
@@ -47,7 +42,7 @@ struct StudioView: View {
                             Text("Repita a semente e os ajustes para recriar a composição.")
                                 .font(.footnote).foregroundStyle(.secondary)
                             if studio.engine != .landscape {
-                                Toggle("Refinar rostos pequenos", isOn: $studio.refineFaces)
+                                if studio.wantsPhotograph { Toggle("Refinar rostos pequenos", isOn: $studio.refineFaces) }
                                 Picker("Passos", selection: $studio.steps) {
                                     ForEach([12, 20, 30], id: \.self) { Text("\($0) passos").tag($0) }
                                 }.pickerStyle(.segmented)
@@ -115,7 +110,10 @@ struct StudioView: View {
     private var freeControls: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Texto para imagem").font(.title2.weight(.medium))
-            Text(studio.photoInstalled ? "Fotografia · 512 × 512" : "Stable Diffusion 1.5 · 512 × 512")
+            Picker("Estilo", selection: $studio.freeStyle) {
+                ForEach(FreeStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).disabled(studio.busy)
+            Text(studio.modelName + " · 512 × 512")
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Descreva a cena…", text: $studio.prompt, axis: .vertical)
                 .lineLimit(3...8).padding(14)
@@ -134,13 +132,14 @@ struct StudioView: View {
     private var installation: some View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
-            Text("Baixe o modelo de pessoas e geração livre uma vez. São 1,57 GB. Reserve 4 GB livres durante a instalação.")
+            Text(studio.wantsPhotograph ? "Realistic Vision 5.1 · 917 MB. Baixe uma vez para gerar fotos no iPhone." :
+                    "Stable Diffusion 1.5 · 1,57 GB. Reserve 4 GB durante a instalação.")
                 .font(.subheadline)
             Button {
                 editing = false
                 studio.install()
             } label: {
-                Label(studio.downloaded > 0 ? "Retomar download" : "Baixar modelo", systemImage: "arrow.down.circle")
+                Label(studio.downloaded > 0 ? "Retomar download" : (studio.wantsPhotograph ? "Baixar modelo fotográfico" : "Baixar modelo"), systemImage: "arrow.down.circle")
             }.buttonStyle(StudioButton())
             Button("Importar o ZIP oficial de Arquivos") { filePicker = true }
                 .font(.subheadline)

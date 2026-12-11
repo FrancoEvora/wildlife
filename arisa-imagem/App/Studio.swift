@@ -11,20 +11,26 @@ enum Engine: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+enum FreeStyle: String, CaseIterable {
+    case photograph = "Fotografia"
+    case asWritten = "Seguir o texto"
+}
+
 enum Recipe: Equatable {
     case people(PeopleBrief, Int)
     case landscape(Landscape, Daylight)
-    case diffusion(String, Int)
+    case diffusion(String, Int, FreeStyle)
 }
 
 struct Artwork {
     let recipe: Recipe
     let image: CGImage
     let title: String
+    let modelName: String
     let seed: UInt32
     let note: String?
     let elapsed: TimeInterval
-    var details: String { "\(image.width) × \(image.height)  ·  Semente \(seed)" }
+    var details: String { "\(modelName)  ·  \(image.width) × \(image.height)  ·  Semente \(seed)" }
 }
 
 @MainActor
@@ -35,11 +41,26 @@ final class Studio: ObservableObject {
     @Published var light: Daylight = .evening
     @Published var prompt = ""
     @Published var refineFaces = true
-    @Published var steps = 20
+    @Published var freeStyle = FreeStyle.photograph
+    @Published var steps = 30
     @Published var seedInput = ""
-    @Published private(set) var photoInstalled = false
-    @Published private(set) var ready: URL?
-    @Published private(set) var downloaded: Int64 = 0
+    @Published private(set) var photoURL: URL?
+    @Published private(set) var baseURL: URL?
+
+    var wantsPhotograph: Bool {
+        switch engine {
+        case .people: return people.direction != .illustration
+        case .free: return freeStyle == .photograph
+        case .landscape: return false
+        }
+    }
+    var ready: URL? { wantsPhotograph ? photoURL : (baseURL ?? photoURL) }
+    var modelName: String {
+        if engine == .landscape { return "Horizonte" }
+        return wantsPhotograph || (ready != nil && ready == photoURL) ? "Realistic Vision 5.1" : "Stable Diffusion 1.5"
+    }
+    var downloadPackage: ModelPackage? { wantsPhotograph ? package?.photoPackage : package }
+    var downloaded: Int64 { downloadPackage?.downloaded ?? 0 }
     @Published private(set) var artwork: Artwork?
     @Published private(set) var busy = false
     @Published private(set) var saving = false
@@ -56,9 +77,8 @@ final class Studio: ObservableObject {
         do {
             let package = try packageOverride ?? ModelPackage.standard()
             self.package = package
-            photoInstalled = package.photoPackage.ready != nil
-            ready = package.photoPackage.ready ?? package.ready
-            downloaded = package.downloaded
+            photoURL = package.photoPackage.ready
+            baseURL = package.ready
         } catch { message = error.localizedDescription }
     }
 
@@ -75,7 +95,7 @@ final class Studio: ObservableObject {
         switch engine {
         case .people: return .people(people, steps)
         case .landscape: return .landscape(scene, light)
-        case .free: return .diffusion(prompt.trimmingCharacters(in: .whitespacesAndNewlines), steps)
+        case .free: return .diffusion(prompt.trimmingCharacters(in: .whitespacesAndNewlines), steps, freeStyle)
         }
     }
 
@@ -103,7 +123,6 @@ final class Studio: ObservableObject {
         busy = false
         phase = ""
         fraction = nil
-        downloaded = package?.downloaded ?? 0
         UIApplication.shared.isIdleTimerDisabled = false
         if let error, !cancelled { message = error.localizedDescription }
     }
@@ -121,9 +140,8 @@ final class Studio: ObservableObject {
         operation?.cancel()
     }
 
-    func install(from file: URL? = nil, photographic: Bool = false) {
-        guard !busy, let base = package else { return }
-        let package = photographic ? base.photoPackage : base
+    func install(from file: URL? = nil) {
+        guard !busy, let package = downloadPackage else { return }
         let id = start("Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -135,8 +153,7 @@ final class Studio: ObservableObject {
                 if let file { url = try await package.importFile(file, progress: progress) }
                 else { url = try await package.download(progress: progress) }
                 await MainActor.run {
-                    self.photoInstalled = photographic
-                    self.ready = url
+                    if package.photographic { self.photoURL = url } else { self.baseURL = url }
                     self.finish(id)
                 }
             } catch { await self.finish(id, error: error) }
@@ -158,7 +175,7 @@ final class Studio: ObservableObject {
         let fields: [String]
         switch selected {
         case .landscape: fields = []
-        case .diffusion(let text, _): fields = [text]
+        case .diffusion(let text, _, _): fields = [text]
         case .people(let brief, _):
             fields = [brief.appearance, brief.action, brief.setting == .custom ? brief.customSetting : ""]
         }
@@ -198,7 +215,9 @@ final class Studio: ObservableObject {
 
     private func render(_ selectedRecipe: Recipe, seed: UInt32, values: [String: String]) {
         let modelFolder = ready
-        let refine = refineFaces && engine != .landscape
+        let photographic = wantsPhotograph
+        let usedModel = modelName
+        let refine = refineFaces && photographic
         let id = start(engine == .landscape ? "Gerando a paisagem" : "Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -209,27 +228,34 @@ final class Studio: ObservableObject {
                 var usedSeed = seed
                 var note: String?
                 func english(_ s: String) -> String { values[s] ?? PromptLanguage.readyEnglish(s) ?? s }
-                func renderDiffusion(_ prompt: String, steps: Int) throws -> CGImage {
+                func renderDiffusion(_ prompt: String, steps: Int, singlePerson: Bool) throws -> CGImage {
                     guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração de imagens.") }
-                    let tries = Composition.fullLength(prompt) ? 2 : 1
-                    var best: (CGImage, Int, UInt32)?
+                    let full = Composition.fullLength(prompt)
+                    let checkAnatomy = photographic && singlePerson
+                    let tries = full || checkAnatomy ? 2 : 1
+                    var best: (image: CGImage, score: Int, seed: UInt32, note: String?)?
                     for attempt in 0..<tries {
                         try Task.checkCancellation()
                         let candidateSeed = seed &+ UInt32(attempt)
-                        let image = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed, resources: folder) { step, total in
+                        let image = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed,
+                                                                 resources: folder, photographic: photographic) { step, total in
                             Task { @MainActor in
                                 self.update("Composição \(attempt + 1) · passo \(step) de \(total)", Double(step) / Double(total), id)
                             }
                         }
                         if tries == 1 { return image }
-                        let framing = FramingCheck.inspect(image)
-                        if framing.passed { usedSeed = candidateSeed; return image }
-                        if best == nil || framing.score > best!.1 { best = (image, framing.score, candidateSeed) }
+                        let framing = full ? FramingCheck.inspect(image).score : 3
+                        let duplicates = checkAnatomy ? FramingCheck.extraFeatures(in: image) : 0
+                        if framing == 3 && duplicates == 0 { usedSeed = candidateSeed; return image }
+                        let score = framing - 4 * duplicates
+                        let problem = duplicates > 0 ? "O detector encontrou rostos ou mãos adicionais na cena." :
+                            "O detector não confirmou o corpo inteiro nas duas composições."
+                        if best == nil || score > best!.score { best = (image, score, candidateSeed, problem) }
                     }
                     guard let best else { throw StudioError.message("Falha na composição.") }
-                    usedSeed = best.2
-                    note = "O detector não confirmou o corpo inteiro nas duas composições."
-                    return best.0
+                    usedSeed = best.seed
+                    note = best.note
+                    return best.image
                 }
                 switch selectedRecipe {
                 case .landscape(let scene, let light):
@@ -240,9 +266,11 @@ final class Studio: ObservableObject {
                     brief.appearance = english(brief.appearance)
                     brief.action = english(brief.action)
                     if brief.setting == .custom { brief.customSetting = english(brief.customSetting) }
-                    image = try renderDiffusion(brief.prompt, steps: steps)
-                case .diffusion(let prompt, let steps):
-                    image = try renderDiffusion(english(prompt), steps: steps)
+                    let solo = [.woman, .man, .person].contains(brief.cast) && brief.setting == .studio && !brief.usesCustomText
+                    image = try renderDiffusion(brief.prompt, steps: steps, singlePerson: solo)
+                case .diffusion(let prompt, let steps, _):
+                    let text = english(prompt)
+                    image = try renderDiffusion(text, steps: steps, singlePerson: Composition.simpleSolo(text))
                     title = prompt
                 }
                 try Task.checkCancellation()
@@ -266,7 +294,7 @@ final class Studio: ObservableObject {
                     note = [note, detailNote].compactMap { $0 }.joined(separator: " ")
                     if note?.isEmpty == true { note = nil }
                 }
-                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
+                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, modelName: usedModel, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

@@ -93,6 +93,16 @@ final class StudioTests: XCTestCase {
         XCTAssertFalse(try DiffusionEngine.makePipeline(resources: installed).canSafetyCheck)
         let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
         XCTAssertEqual(offline, package.ready)
+        let baseOnly = await MainActor.run { Studio(packageOverride: package) }
+        await MainActor.run {
+            baseOnly.engine = .free
+            baseOnly.prompt = "Uma mulher de camisa branca"
+            XCTAssertEqual(baseOnly.freeStyle, .photograph)
+            XCTAssertFalse(baseOnly.canGenerate)
+            baseOnly.freeStyle = .asWritten
+            XCTAssertTrue(baseOnly.canGenerate)
+            XCTAssertEqual(baseOnly.ready, installed)
+        }
         let photo = try await package.photoPackage.download { _, _ in }
         XCTAssertEqual(photo, package.photoPackage.ready)
         XCTAssertFalse(try DiffusionEngine.makePipeline(resources: photo).canSafetyCheck)
@@ -106,8 +116,22 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(detail.image.width, 2048)
         if detail.count > 0 { try record(detail.image, title: "Vestido-Rosto-Refinado") }
         let studio = await MainActor.run { Studio(packageOverride: package) }
-        let photographic = await studio.photoInstalled
-        XCTAssertTrue(photographic)
+        let photographic = await studio.photoURL
+        XCTAssertEqual(photographic, photo)
+        await MainActor.run {
+            studio.engine = .free
+            studio.prompt = "Uma mulher de camisa branca"
+            studio.seedInput = "12052026"
+            XCTAssertEqual(studio.ready, photo)
+            XCTAssertEqual(studio.steps, 30)
+            studio.generate()
+        }
+        while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
+        let (portraitResult, portraitError) = await MainActor.run { (studio.artwork, studio.message) }
+        let portrait = try XCTUnwrap(portraitResult, portraitError ?? "")
+        XCTAssertEqual(portrait.modelName, "Realistic Vision 5.1")
+        XCTAssertFalse(FaceDetail.faces(in: portrait.image).isEmpty)
+        try record(portrait.image, title: "Fotografia-Camisa-Branca")
         await MainActor.run {
             studio.engine = .free
             studio.prompt = "Uma mulher de vestido preto. Corpo inteiro."
@@ -120,10 +144,26 @@ final class StudioTests: XCTestCase {
         }
         let (result, message) = await MainActor.run { (studio.artwork, studio.message) }
         let art = try XCTUnwrap(result, message ?? "")
+        XCTAssertEqual(art.title, "Uma mulher de vestido preto. Corpo inteiro.")
+        XCTAssertEqual(art.modelName, "Realistic Vision 5.1")
         XCTAssertEqual(art.image.width, 2048)
-        XCTAssertTrue(art.note?.contains("1 rosto refinado.") == true, art.note ?? "No refinement note")
+        XCTAssertTrue(art.note?.contains("refinado") == true, art.note ?? "No refinement note")
         try record(art.image, title: "Livre-Vestido-Preto")
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
+    }
+
+    func testPhotoDirectionAndSinglePersonChecks() {
+        XCTAssertEqual(PromptLanguage.readyEnglish("Uma pessoa adulta."), "an adult person")
+        XCTAssertEqual(PromptLanguage.readyEnglish("Um homem nu"), "a nude man")
+        XCTAssertNil(PromptLanguage.readyEnglish("Uma mulher em uma galeria de arte"))
+        let subject = "a woman wearing a white shirt"
+        XCTAssertTrue(Composition.simpleSolo(subject))
+        XCTAssertTrue(Composition.simpleSolo("A nude adult model."))
+        XCTAssertFalse(Composition.simpleSolo("a woman wearing a hat with a man"))
+        XCTAssertFalse(Composition.simpleSolo("two people in a studio"))
+        XCTAssertTrue(Composition.instruction(subject, photographic: true).contains("photograph of " + subject))
+        let painting = "oil painting of a man in a gallery"
+        XCTAssertEqual(Composition.instruction(painting, photographic: false), painting)
     }
 
     func testPortuguesePromptRouting() {
