@@ -23,15 +23,23 @@ jobs:
       - name: Entregar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Arisa-Imagem-1.5
-          path: arisa-imagem/output/Arisa-Imagem-1.5.ipa
+          name: Arisa-Imagem-1.5.1
+          path: arisa-imagem/output/Arisa-Imagem-1.5.1.ipa
           if-no-files-found: error
+      - name: Conferir retrato em primeiro plano
+        run: bash arisa-imagem/Validation/test-ios.sh portrait
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Arisa-retrato
+          path: arisa-imagem/output/validation-portrait
+          if-no-files-found: ignore
       - name: Instalar e testar os dois modelos no simulador iOS
-        run: bash arisa-imagem/Validation/test-ios.sh
+        run: bash arisa-imagem/Validation/test-ios.sh suite
       - name: Imagens e resultados do teste
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Arisa-validacao
-          path: arisa-imagem/output/validation
+          path: arisa-imagem/output/validation-suite
           if-no-files-found: ignore

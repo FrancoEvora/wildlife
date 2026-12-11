@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+group="${1:-all}"
+test_filter=()
+case "$group" in
+    portrait) test_filter+=("-only-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
+    suite) test_filter+=("-skip-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
+    all) ;;
+    *) exit 2 ;;
+esac
+output="output/validation-$group"
+bundle="$RUNNER_TEMP/ArisaTests-$group.xcresult"
 device="$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 items = json.load(sys.stdin)["devices"]
@@ -13,18 +23,18 @@ set +e
 xcodebuild -project ArisaImagem.xcodeproj -scheme ArisaImagem -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     CODE_SIGNING_ALLOWED=NO -derivedDataPath "$PWD/.ios-build" \
-    -resultBundlePath "$RUNNER_TEMP/ArisaTests.xcresult" test
+    -resultBundlePath "$bundle" ${test_filter[@]+"${test_filter[@]}"} test
 test_status=$?
 set -e
-mkdir -p output/validation
+mkdir -p "$output"
 app_data="$(xcrun simctl get_app_container "$device" br.com.arisa.imagem data || true)"
 if [[ -n "$app_data" && -d "$app_data/Documents/ArisaValidacao" ]]; then
-    cp "$app_data/Documents/ArisaValidacao/"*.png output/validation/
+    cp "$app_data/Documents/ArisaValidacao/"*.png "$output"/
 fi
-if [[ -d "$RUNNER_TEMP/ArisaTests.xcresult" ]]; then
-    xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ArisaTests.xcresult" --compact > output/validation/results.json
-    if [[ ! -f output/validation/Livre-Vestido-Preto.png ]]; then
-        xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ArisaTests.xcresult" --output-path output/validation/attachments
+if [[ -d "$bundle" ]]; then
+    xcrun xcresulttool get test-results summary --path "$bundle" --compact > "$output"/results.json
+    if [[ -z "$(find "$output" -name '*.png' -print -quit)" ]]; then
+        xcrun xcresulttool export attachments --path "$bundle" --output-path "$output"/attachments
     fi
 fi
 exit "$test_status"

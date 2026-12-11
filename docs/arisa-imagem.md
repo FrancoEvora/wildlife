@@ -1,4 +1,4 @@
-# Arisa Imagem 1.5
+# Arisa Imagem 1.5.1
 
 Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos diretamente do distribuidor. A geração recebe os parâmetros e devolve um PNG no próprio aparelho. O app solicita acesso de adição a Fotos quando você toca em **Salvar em Fotos**.
 
@@ -15,7 +15,7 @@ Nos modos Pessoas e Livre, a geração e o refinamento facial usam o classificad
 
 Em **Livre**, **Fotografia** é o padrão e usa o Realistic Vision 5.1. **Seguir o texto** permite escolher o estilo na descrição e aproveita o modelo genérico quando instalado. Em cenas simples com uma pessoa, o app tenta outra composição se o detector identificar mais de um rosto ou mais de duas mãos. A detecção não avalia cada dedo. [Pesos de SG161222](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE). [Distribuição Core ML por TokForge e licença](https://huggingface.co/darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit).
 
-O ajuste **Refinar rostos pequenos** detecta rostos em recortes sobrepostos e usa o codificador de imagem do pacote instalado para reconstruir detalhes em um recorte de 512 × 512. O aplicativo alinha os traços detectados, suaviza a borda da região editada e exporta a cena com 2048 × 2048 quando pelo menos uma correção é aplicada. O restante da cena é ampliado. Em **Ajustes de geração**, você pode desligar esse tratamento.
+O ajuste **Refinar rostos pequenos** detecta rostos em recortes sobrepostos e usa o codificador de imagem do pacote instalado para reconstruir detalhes em um recorte de 512 × 512. O refino exige margem ao redor do rosto e atende rostos de até um quinto da largura da cena. O aplicativo alinha os traços detectados, suaviza a borda da região editada e exporta a cena com 2048 × 2048 quando pelo menos uma correção é aplicada. O restante da cena é ampliado. Em **Ajustes de geração**, você pode desligar esse tratamento.
 
 ## Modelos
 

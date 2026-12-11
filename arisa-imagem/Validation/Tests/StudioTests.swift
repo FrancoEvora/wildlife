@@ -118,24 +118,10 @@ final class StudioTests: XCTestCase {
         let studio = await MainActor.run { Studio(packageOverride: package) }
         let photographic = await studio.photoURL
         XCTAssertEqual(photographic, photo)
-        await MainActor.run {
-            studio.engine = .free
-            studio.prompt = "Uma mulher de camisa branca"
-            studio.seedInput = "12052026"
-            XCTAssertEqual(studio.ready, photo)
-            XCTAssertEqual(studio.steps, 30)
-            studio.generate()
-        }
-        while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
-        let (portraitResult, portraitError) = await MainActor.run { (studio.artwork, studio.message) }
-        let portrait = try XCTUnwrap(portraitResult, portraitError ?? "")
-        XCTAssertEqual(portrait.modelName, "Realistic Vision 5.1")
-        XCTAssertFalse(FaceDetail.faces(in: portrait.image).isEmpty)
-        try record(portrait.image, title: "Fotografia-Camisa-Branca")
-
         // Inspect the photographic style of a brief figure-study prompt before retouching.
         // Export only the face crop used for the visual comparison.
         await MainActor.run {
+            studio.engine = .free
             studio.prompt = "A nude adult woman"
             studio.seedInput = "172203"
             studio.refineFaces = false
@@ -169,6 +155,38 @@ final class StudioTests: XCTestCase {
         XCTAssertTrue(art.note?.contains("refinado") == true, art.note ?? "No refinement note")
         try record(art.image, title: "Livre-Vestido-Preto")
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
+    }
+
+    func testClosePortraitKeepsOriginalGlasses() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = ModelPackage(directory: folder)
+        let photo = try await package.photoPackage.download { _, _ in }
+        XCTAssertNil(package.ready)
+        let studio = await MainActor.run { Studio(packageOverride: package) }
+        await MainActor.run {
+            studio.engine = .free
+            studio.prompt = "Uma mulher de camisa branca"
+            studio.seedInput = "12052026"
+            XCTAssertEqual(studio.ready, photo)
+            XCTAssertEqual(studio.steps, 30)
+            studio.generate()
+        }
+        while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
+        let (portraitResult, portraitError) = await MainActor.run { (studio.artwork, studio.message) }
+        let portrait = try XCTUnwrap(portraitResult, portraitError ?? "")
+        XCTAssertEqual(portrait.modelName, "Realistic Vision 5.1")
+        XCTAssertFalse(FaceDetail.faces(in: portrait.image).isEmpty)
+        XCTAssertEqual(portrait.image.width, 512, "A close portrait should retain its original glasses and eyes")
+        XCTAssertFalse(portrait.note?.contains("rosto refinado") == true)
+        try record(portrait.image, title: "Fotografia-Camisa-Branca")
+    }
+
+    func testSmallFaceNeedsRoomAroundTheMask() {
+        let bounds = CGRect(x: 0, y: 0, width: 512, height: 512)
+        XCTAssertTrue(FaceDetail.shouldRefine(CGRect(x: 236, y: 76, width: 31, height: 31), in: bounds))
+        XCTAssertFalse(FaceDetail.shouldRefine(CGRect(x: 210, y: 0, width: 44, height: 54), in: bounds))
+        XCTAssertFalse(FaceDetail.shouldRefine(CGRect(x: 140, y: 100, width: 150, height: 150), in: bounds))
     }
 
     func testPhotoDirectionAndSinglePersonChecks() {

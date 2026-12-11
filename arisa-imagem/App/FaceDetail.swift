@@ -84,6 +84,13 @@ enum FaceDetail {
                       width: side, height: side)
     }
 
+    static func shouldRefine(_ face: CGRect, in bounds: CGRect) -> Bool {
+        let span = max(face.width, face.height)
+        let padding = span * 0.4
+        return span <= min(bounds.width, bounds.height) * 0.2 &&
+            bounds.contains(face.insetBy(dx: -padding, dy: -padding))
+    }
+
     private static func makePatch(_ enhanced: CGImage, originalFace: CGRect, crop: CGRect) -> Patch? {
         let scale = 512 / crop.width
         let target = CGRect(x: (originalFace.minX-crop.minX)*scale, y: (originalFace.minY-crop.minY)*scale,
@@ -97,23 +104,31 @@ enum FaceDetail {
         let fit = originalFace.width / matched.width
         let destination = CGRect(x: originalFace.midX - matched.midX*fit,
                                  y: originalFace.midY - matched.midY*fit, width: 512*fit, height: 512*fit)
-        let pixels = raster(CGSize(width: 512, height: 512), opaque: false) { ctx in
-            UIImage(cgImage: enhanced).draw(in: CGRect(x: 0, y: 0, width: 512, height: 512))
+        let canvas = CGRect(x: 0, y: 0, width: enhanced.width, height: enhanced.height)
+        let radiusX = matched.width * 0.72, radiusY = matched.height * 0.78
+        let ellipse = CGRect(x: matched.midX - radiusX, y: matched.midY - radiusY,
+                             width: radiusX * 2, height: radiusY * 2)
+        guard canvas.insetBy(dx: 1, dy: 1).contains(ellipse) else { return nil }
+        let mask = raster(canvas.size, opaque: false) { ctx in
             let colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.white.withAlphaComponent(0).cgColor]
             let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray,
                                       locations: [0, 0.74, 1])!
-            ctx.setBlendMode(.destinationIn)
             ctx.translateBy(x: matched.midX, y: matched.midY)
-            ctx.scaleBy(x: matched.width * 0.72, y: matched.height * 0.78)
+            ctx.scaleBy(x: radiusX, y: radiusY)
             ctx.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1,
-                                   options: [.drawsAfterEndLocation])
+                                   options: [])
+        }
+        let pixels = raster(canvas.size, opaque: false) { _ in
+            UIImage(cgImage: enhanced).draw(in: canvas)
+            UIImage(cgImage: mask).draw(in: canvas, blendMode: .destinationIn, alpha: 1)
         }
         return Patch(image: pixels, destination: destination)
     }
 
     static func apply(to image: CGImage, resources: URL, seed: UInt32,
                       progress: (String, Double?) -> Void) throws -> Result {
-        let subjects = faces(in: image).filter { $0.width <= CGFloat(image.width) * 0.43 }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let subjects = faces(in: image).filter { shouldRefine($0, in: bounds) }
         var patches = [Patch]()
         for (index, face) in subjects.enumerated() {
             try Task.checkCancellation()
