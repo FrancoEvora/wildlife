@@ -1,0 +1,94 @@
+import CoreGraphics
+import Foundation
+import UIKit
+import XCTest
+@testable import ArisaImagem
+
+final class StudioTests: XCTestCase {
+    private func png(_ image: CGImage) throws -> Data {
+        try XCTUnwrap(UIImage(cgImage: image).pngData())
+    }
+
+    private func record(_ image: CGImage, title: String) throws {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8,
+                                      bytesPerRow: 64, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            return XCTFail("No pixel context")
+        }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let red = (0..<256).map { Int(pixels[$0 * 4]) }
+        XCTAssertGreaterThan((red.max() ?? 0) - (red.min() ?? 0), 12)
+        let attachment = XCTAttachment(data: try png(image), uniformTypeIdentifier: "public.png")
+        attachment.name = title + ".png"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        print("Validated \(title): \(image.width)x\(image.height); channel range \(red.min()!)-\(red.max()!)")
+    }
+
+    func testHorizonteRunsOfflineAndSeedControlsComposition() throws {
+        let a = try LandscapeEngine.generate(scene: .lake, light: .evening, seed: 411)
+        let b = try LandscapeEngine.generate(scene: .lake, light: .evening, seed: 411)
+        let c = try LandscapeEngine.generate(scene: .lake, light: .evening, seed: 412)
+        XCTAssertEqual(a.width, 1024)
+        XCTAssertEqual(a.height, 1024)
+        XCTAssertEqual(try png(a), try png(b))
+        XCTAssertNotEqual(try png(a), try png(c))
+        try record(a, title: "Horizonte")
+        for type in Landscape.allCases {
+            let image = try LandscapeEngine.generate(scene: type, light: .night, seed: 0)
+            XCTAssertEqual(image.width, 1024)
+        }
+    }
+
+    @MainActor
+    func testStudioGenerateButtonProducesArtwork() async throws {
+        let studio = Studio()
+        studio.engine = .landscape
+        studio.scene = .hills
+        studio.light = .morning
+        studio.seedInput = "123"
+        XCTAssertTrue(studio.canGenerate)
+        studio.generate()
+        for _ in 0..<300 where studio.busy {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertFalse(studio.busy)
+        XCTAssertEqual(studio.artwork?.seed, 123, studio.message ?? "")
+        XCTAssertEqual(studio.artwork?.image.height, 1024)
+    }
+
+    func testCorruptImportDoesNotPublishModel() async throws {
+        let sandbox = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let archive = sandbox.appendingPathComponent("incomplete.zip")
+        try Data("incomplete".utf8).write(to: archive)
+        let package = ModelPackage(directory: sandbox.appendingPathComponent("models"))
+        do {
+            _ = try await package.importFile(archive) { _, _ in }
+            XCTFail("Incomplete archive accepted")
+        } catch ModelPackage.PackageError.invalidArchive {}
+        XCTAssertNil(package.ready)
+    }
+
+    func testStableDiffusionInstallAndRender() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = ModelPackage(directory: folder)
+        let installed = try await package.download { label, fraction in
+            if let f = fraction, Int(f * 100) % 20 == 0 { print("\(label) \(Int(f * 100))%") }
+        }
+        XCTAssertEqual(installed, package.ready)
+        let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
+        let image = try DiffusionEngine.generate(prompt: "A small fishing boat on a blue lake, landscape photograph",
+                                                 steps: 6, seed: 25, resources: offline) { step, count in
+            print("Diffusion \(step)/\(count)")
+        }
+        XCTAssertEqual(image.width, 512)
+        XCTAssertEqual(image.height, 512)
+        try record(image, title: "StableDiffusion")
+    }
+}

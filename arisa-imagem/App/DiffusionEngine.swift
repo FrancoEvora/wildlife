@@ -1,0 +1,36 @@
+import CoreGraphics
+import CoreML
+import Foundation
+import StableDiffusion
+
+enum DiffusionEngine {
+    static func generate(prompt: String, steps: Int, seed: UInt32, resources: URL,
+                         onStep: (Int, Int) -> Void) throws -> CGImage {
+        let ml = MLModelConfiguration()
+        #if targetEnvironment(simulator)
+        ml.computeUnits = .cpuOnly
+        #else
+        ml.computeUnits = .cpuAndNeuralEngine
+        #endif
+        let pipeline = try StableDiffusionPipeline(resourcesAt: resources, controlNet: [],
+                                                   configuration: ml, reduceMemory: true)
+        defer { pipeline.unloadResources() }
+        try Task.checkCancellation()
+        try pipeline.loadResources()
+        try Task.checkCancellation()
+        var options = PipelineConfiguration(prompt: prompt)
+        options.stepCount = steps
+        options.seed = seed
+        options.guidanceScale = 7.5
+        options.schedulerType = .dpmSolverMultistepScheduler
+        let output = try pipeline.generateImages(configuration: options) { progress in
+            onStep(progress.step + 1, progress.stepCount)
+            return !Task.isCancelled
+        }
+        try Task.checkCancellation()
+        guard let frame = output.first, let image = frame else {
+            throw StudioError.message("O modelo não devolveu uma imagem. Tente outra descrição ou semente.")
+        }
+        return image
+    }
+}

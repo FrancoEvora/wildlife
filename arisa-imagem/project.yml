@@ -1,0 +1,56 @@
+name: ArisaImagem
+options:
+  bundleIdPrefix: br.com.arisa
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGNING_ALLOWED: NO
+    SWIFT_STRICT_CONCURRENCY: minimal
+packages:
+  AppleDiffusion:
+    url: https://github.com/apple-aiml-research/ml-stable-diffusion.git
+    revision: ea2805dc1945be20561c77e5f6d1d9a5a637cda2
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
+targets:
+  ArisaImagem:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.arisa.imagem
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COREML_CODEGEN_LANGUAGE: Swift
+    dependencies:
+      - package: AppleDiffusion
+        product: StableDiffusion
+      - package: ZIPFoundation
+  StudioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Validation/Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.arisa.imagem.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: ArisaImagem
+schemes:
+  ArisaImagem:
+    build:
+      targets:
+        ArisaImagem: all
+    test:
+      targets: [StudioTests]

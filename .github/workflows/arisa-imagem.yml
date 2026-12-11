@@ -1,0 +1,36 @@
+name: Arisa Imagem — iPhone
+on:
+  push:
+    branches: [build/arisa-imagem-1]
+    paths: ['arisa-imagem/**', '.github/workflows/arisa-imagem.yml']
+permissions:
+  contents: read
+concurrency:
+  group: arisa-imagem-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gerar:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar compilação
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodebuild -version
+      - name: Compilar e verificar IPA arm64
+        run: bash arisa-imagem/Validation/build-ipa.sh
+      - name: Entregar IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arisa-Imagem-1.0
+          path: arisa-imagem/output/Arisa-Imagem-1.0.ipa
+          if-no-files-found: error
+      - name: Instalar e testar os dois modelos no simulador iOS
+        run: bash arisa-imagem/Validation/test-ios.sh
+      - name: Imagens e resultados do teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arisa-validacao
+          path: arisa-imagem/output/validation
+          if-no-files-found: error
