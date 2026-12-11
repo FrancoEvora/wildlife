@@ -9,9 +9,9 @@ Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos 
 3. Selecione quem aparece, o ambiente, a ação, a roupa, o estilo visual e o enquadramento. Para uma situação própria, use **Outro ambiente…**. As opções em português são convertidas em instruções para o modelo. Nos modos Pessoas e Livre, o app interpreta localmente descrições curtas de pessoa, roupa, cor e enquadramento. Para outras descrições identificadas como português, solicita a tradução do sistema no iOS 18 ou posterior. O iOS pode pedir a instalação do par português–inglês no primeiro uso.
 4. Toque em **Gerar imagem**. Depois de instalar os pesos, a geração funciona em modo avião. O modo **Livre** aceita uma descrição única. **Paisagens** inclui o modelo Horizonte e já pode ser usado desde a instalação do IPA.
 
-Em pedidos de corpo inteiro, o app orienta a composição e estima a posição da cabeça e dos tornozelos. Se a primeira imagem falhar nessa verificação, tenta a semente seguinte. A imagem escolhida exibe a semente usada e, quando necessário, um aviso de enquadramento. O detector não avalia a cor da roupa nem a correção de cada mão.
+Em pedidos de corpo inteiro, o app orienta a composição e estima a posição da cabeça e dos tornozelos. Se a primeira imagem falhar nessa verificação, tenta a semente seguinte. A imagem escolhida exibe a semente usada e, quando necessário, um aviso de enquadramento. A pontuação de enquadramento usa a cabeça e os tornozelos.
 
-Nos modos Pessoas e Livre, a geração e o refinamento facial usam o classificador opcional de conteúdo desativado. Os pacotes já instalados na versão 1.3 continuam compatíveis. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
+Nos modos Pessoas e Livre, a geração e o refinamento facial usam o classificador opcional de conteúdo desativado. Os pacotes já instalados nas versões 1.3 e 1.4 continuam compatíveis. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
 
 Em **Livre**, **Fotografia** é o padrão e usa o Realistic Vision 5.1. **Seguir o texto** permite escolher o estilo na descrição e aproveita o modelo genérico quando instalado. Em cenas simples com uma pessoa, o app tenta outra composição se o detector identificar mais de um rosto ou mais de duas mãos. A detecção não avalia cada dedo. [Pesos de SG161222](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE). [Distribuição Core ML por TokForge e licença](https://huggingface.co/darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit).
 
@@ -21,15 +21,15 @@ O ajuste **Refinar rostos pequenos** detecta rostos em recortes sobrepostos e us
 
 | Modo | Origem | Entrada | Saída |
 | --- | --- | --- | --- |
-| Pessoas | Stable Diffusion v1.5 pré-treinado com direção de cena no app | Elenco, ambiente, aparência, ação, enquadramento, estilo e semente | Imagem de 512 × 512 |
+| Pessoas | Realistic Vision 5.1 para as direções fotográficas e modelo disponível para ilustração | Elenco, ambiente, aparência, ação, enquadramento, estilo e semente | Imagem de 512 × 512 |
 | Horizonte | Modelo generativo linear treinado para este app | Cenário, luz e semente | Ilustração PNG de 1024 × 1024 |
-| Livre | Stable Diffusion v1.5 pré-treinado, versão Core ML paletizada publicada pela Apple | Descrição, semente e número de passos | Imagem de 512 × 512 |
+| Livre | Realistic Vision 5.1 em Fotografia. Em Seguir o texto, Stable Diffusion 1.5 quando instalado ou Realistic Vision 5.1 | Descrição, semente e número de passos | Imagem de 512 × 512 |
 
-Horizonte aprende a distribuição de contornos, posição e raio do disco solar para três cenários. O treino ajusta a média e 16 componentes principais por cenário usando 2.048 composições sintéticas por classe. O arquivo `Horizonte.mlmodel` contém 8.313 coeficientes. Recebe um vetor latente de 51 valores e devolve 163 parâmetros de composição. O renderizador Swift aplica a paleta de luz, desenha os contornos e finaliza a imagem. O gerador de pessoas usa os pesos pré-treinados publicados pela Apple. Nenhum ajuste com fotografias pessoais foi realizado. Horizonte também roda separadamente em Core ML com esse contrato de entrada e saída.
+Horizonte aprende a distribuição de contornos, posição e raio do disco solar para três cenários. O treino ajusta a média e 16 componentes principais por cenário usando 2.048 composições sintéticas por classe. O arquivo `Horizonte.mlmodel` contém 8.313 coeficientes. Recebe um vetor latente de 51 valores e devolve 163 parâmetros de composição. O renderizador Swift aplica a paleta de luz, desenha os contornos e finaliza a imagem. O gerador fotográfico usa os pesos pré-treinados do Realistic Vision 5.1. Nenhum ajuste com fotografias pessoais foi realizado. Horizonte também roda separadamente em Core ML com esse contrato de entrada e saída.
 
 No conjunto sintético de validação (128 amostras por classe), a raiz do erro quadrático médio para os parâmetros normalizados foi de 0,0223 para serras, 0,0082 para represas e 0,0118 para dunas. Essa métrica avalia a representação das composições dentro desse domínio.
 
-O pacote de geração livre é verificado com SHA-256 antes da extração. A revisão usada é `04a6a0bdd66fb8da470c14e56d762343ef579d88`. [Distribuição e ficha do modelo](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized). [ZIP oficial utilizado pelo app](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/04a6a0bdd66fb8da470c14e56d762343ef579d88/coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled.zip).
+O pacote genérico de Stable Diffusion 1.5 é verificado com SHA-256 antes da extração. A revisão usada é `04a6a0bdd66fb8da470c14e56d762343ef579d88`. [Distribuição e ficha do modelo](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized). [ZIP oficial utilizado pelo app](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/04a6a0bdd66fb8da470c14e56d762343ef579d88/coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled.zip).
 
 ## Reproduzir
 
