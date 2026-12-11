@@ -248,16 +248,23 @@ final class Studio: ObservableObject {
                 try Task.checkCancellation()
                 var finalImage = image
                 if refine, let folder = modelFolder {
-                    let detail = try FaceDetail.apply(to: image, resources: folder, seed: usedSeed) { label, fraction in
-                        Task { @MainActor in self.update(label, fraction, id) }
+                    var detailNote: String?
+                    do {
+                        let detail = try FaceDetail.apply(to: image, resources: folder, seed: usedSeed) { label, fraction in
+                            Task { @MainActor in self.update(label, fraction, id) }
+                        }
+                        finalImage = detail.image
+                        if detail.count > 0 {
+                            detailNote = detail.count == 1 ? "1 rosto refinado." : "\(detail.count) rostos refinados."
+                        } else if detail.detected > 0 {
+                            detailNote = "O recorte facial não pôde ser alinhado. A imagem original foi preservada."
+                        }
+                    } catch {
+                        try Task.checkCancellation()
+                        detailNote = "O refino facial falhou. A imagem original foi preservada."
                     }
-                    finalImage = detail.image
-                    if detail.count > 0 {
-                        let label = detail.count == 1 ? "1 rosto refinado." : "\(detail.count) rostos refinados."
-                        note = [note, label].compactMap { $0 }.joined(separator: " ")
-                    } else if detail.detected > 0 {
-                        note = [note, "O recorte refinado não pôde ser alinhado."].compactMap { $0 }.joined(separator: " ")
-                    }
+                    note = [note, detailNote].compactMap { $0 }.joined(separator: " ")
+                    if note?.isEmpty == true { note = nil }
                 }
                 let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
