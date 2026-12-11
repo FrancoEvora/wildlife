@@ -22,6 +22,7 @@ struct Artwork {
     let image: CGImage
     let title: String
     let seed: UInt32
+    let note: String?
     let elapsed: TimeInterval
     var details: String { "\(image.width) × \(image.height)  ·  Semente \(seed)" }
 }
@@ -43,13 +44,15 @@ final class Studio: ObservableObject {
     @Published private(set) var phase = ""
     @Published private(set) var fraction: Double?
     @Published var message: String?
+    @Published private(set) var translationJob: TranslationJob?
+    private var pending: (Recipe, UInt32)?
     private var operation: Task<Void, Never>?
     private var ticket: UUID?
     private var package: ModelPackage?
 
-    init() {
+    init(packageOverride: ModelPackage? = nil) {
         do {
-            let package = try ModelPackage.standard()
+            let package = try packageOverride ?? ModelPackage.standard()
             self.package = package
             ready = package.ready
             downloaded = package.downloaded
@@ -104,6 +107,12 @@ final class Studio: ObservableObject {
 
     func cancel() {
         guard busy else { return }
+        if let job = translationJob {
+            translationJob = nil
+            pending = nil
+            finish(job.id)
+            return
+        }
         phase = "Interrompendo…"
         fraction = nil
         operation?.cancel()
@@ -139,36 +148,99 @@ final class Studio: ObservableObject {
             message = "Use uma semente entre 0 e 4294967295, ou deixe o campo vazio."
             return
         }
-        let selectedRecipe = recipe, modelFolder = ready
         if newVariation, !input.isEmpty { seedInput = String(seed) }
-        let id = start(engine == .landscape ? "Gerando a paisagem" : "Carregando os pesos no iPhone")
+        let selected = recipe
+        let fields: [String]
+        switch selected {
+        case .landscape: fields = []
+        case .diffusion(let text, _): fields = [text]
+        case .people(let brief, _):
+            fields = [brief.appearance, brief.action, brief.setting == .custom ? brief.customSetting : ""]
+        }
+        var values = [String: String]()
+        var missing = [String]()
+        for field in fields {
+            if let english = PromptLanguage.readyEnglish(field) { values[field] = english }
+            else if !missing.contains(field) { missing.append(field) }
+        }
+        if !missing.isEmpty {
+            guard #available(iOS 18, *) else {
+                message = "Para esta descrição em português, use a tradução do iOS 18 ou escreva em inglês."
+                return
+            }
+            let id = start("Traduzindo a descrição no iPhone")
+            pending = (selected, seed)
+            translationJob = .init(id: id, texts: missing)
+            return
+        }
+        render(selected, seed: seed, values: values)
+    }
+
+    func completeTranslation(_ id: UUID, values: [String: String]) {
+        guard ticket == id, let (original, seed) = pending else { return }
+        pending = nil
+        translationJob = nil
+        render(original, seed: seed, values: values)
+    }
+
+    func translationFailed(_ id: UUID) {
+        guard ticket == id else { return }
+        pending = nil
+        translationJob = nil
+        finish(id)
+        message = "A tradução local não foi concluída. Instale português e inglês no app Traduzir ou escreva a descrição em inglês."
+    }
+
+    private func render(_ selectedRecipe: Recipe, seed: UInt32, values: [String: String]) {
+        let modelFolder = ready
+        let id = start(engine == .landscape ? "Gerando a paisagem" : "Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
                 let began = Date()
                 let image: CGImage
                 let title: String
+                var usedSeed = seed
+                var note: String?
+                func english(_ s: String) -> String { values[s] ?? PromptLanguage.readyEnglish(s) ?? s }
                 func renderDiffusion(_ prompt: String, steps: Int) throws -> CGImage {
                     guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração de imagens.") }
-                    return try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: seed, resources: folder) { step, total in
-                        Task { @MainActor in
-                            self.update("Gerando · passo \(step) de \(total)", Double(step) / Double(total), id)
+                    let tries = Composition.fullLength(prompt) ? 2 : 1
+                    var best: (CGImage, Int, UInt32)?
+                    for attempt in 0..<tries {
+                        try Task.checkCancellation()
+                        let candidateSeed = seed &+ UInt32(attempt)
+                        let image = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed, resources: folder) { step, total in
+                            Task { @MainActor in
+                                self.update("Composição \(attempt + 1) · passo \(step) de \(total)", Double(step) / Double(total), id)
+                            }
                         }
+                        if tries == 1 { return image }
+                        let framing = FramingCheck.inspect(image)
+                        if framing.passed { usedSeed = candidateSeed; return image }
+                        if best == nil || framing.score > best!.1 { best = (image, framing.score, candidateSeed) }
                     }
+                    guard let best else { throw StudioError.message("Falha na composição.") }
+                    usedSeed = best.2
+                    note = "O detector não confirmou o corpo inteiro nas duas composições."
+                    return best.0
                 }
                 switch selectedRecipe {
                 case .landscape(let scene, let light):
                     image = try LandscapeEngine.generate(scene: scene, light: light, seed: seed)
                     title = scene.title + " · " + light.title
-                case .people(let brief, let steps):
-                    image = try renderDiffusion(brief.prompt, steps: steps)
+                case .people(var brief, let steps):
                     title = brief.label
+                    brief.appearance = english(brief.appearance)
+                    brief.action = english(brief.action)
+                    if brief.setting == .custom { brief.customSetting = english(brief.customSetting) }
+                    image = try renderDiffusion(brief.prompt, steps: steps)
                 case .diffusion(let prompt, let steps):
-                    image = try renderDiffusion(prompt, steps: steps)
+                    image = try renderDiffusion(english(prompt), steps: steps)
                     title = prompt
                 }
                 try Task.checkCancellation()
-                let result = Artwork(recipe: selectedRecipe, image: image, title: title, seed: seed, elapsed: Date().timeIntervalSince(began))
+                let result = Artwork(recipe: selectedRecipe, image: image, title: title, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

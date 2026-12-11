@@ -18,7 +18,10 @@ enum DiffusionEngine {
         try Task.checkCancellation()
         try pipeline.loadResources()
         try Task.checkCancellation()
-        var options = PipelineConfiguration(prompt: prompt)
+        var options = PipelineConfiguration(prompt: Composition.instruction(prompt))
+        if Composition.fullLength(prompt) {
+            options.negativePrompt = "close-up, torso crop, cut off head, cut off feet, cropped figure, duplicate limbs, extra arms, extra legs, fused hands, distorted anatomy"
+        }
         options.stepCount = steps
         options.seed = seed
         options.guidanceScale = 7.5

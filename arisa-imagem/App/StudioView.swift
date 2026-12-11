@@ -22,9 +22,6 @@ struct StudioView: View {
                 Text("Arisa Imagem")
                     .font(.system(size: 38, weight: .medium, design: .serif))
                     .accessibilityAddTraits(.isHeader)
-                Picker("Gerador", selection: $studio.engine) {
-                    ForEach(Engine.allCases) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).disabled(studio.busy)
                 switch studio.engine {
                 case .people:
                     PeopleFields(brief: $studio.people, message: $studio.message).disabled(studio.busy)
@@ -60,6 +57,17 @@ struct StudioView: View {
                 if studio.busy { progress }
                 if let art = studio.artwork { result(art) }
             }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 36)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("Gerador", selection: $studio.engine) {
+                    ForEach(Engine.allCases) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).disabled(studio.busy)
+                .padding(.horizontal, 22).padding(.vertical, 6).background(paper)
+        }
+        .background {
+            if #available(iOS 18.0, *), let job = studio.translationJob {
+                GenerationTranslation(job: job, studio: studio).id(job.id)
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(paper.ignoresSafeArea())
@@ -104,7 +112,7 @@ struct StudioView: View {
                 .lineLimit(3...8).padding(14)
                 .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
                 .focused($editing).disabled(studio.busy)
-            Text("O modelo entende melhor descrições em inglês.")
+            Text("Escreva em português ou inglês. O app prepara a descrição no iPhone.")
                 .font(.footnote).foregroundStyle(.secondary)
             if studio.prompt.isEmpty {
                 Button("Usar exemplo de fotografia") {
@@ -149,6 +157,7 @@ struct StudioView: View {
                 .accessibilityHidden(false).accessibilityLabel("Imagem gerada: " + art.title)
                 .accessibilityIdentifier("resultImage")
             Text(art.title).font(.system(.headline, design: .serif)).lineLimit(3)
+            if let note = art.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
             Text(art.details + "  ·  " + String(format: "%.1f s", art.elapsed))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {

@@ -23,7 +23,7 @@ if [[ -n "$app_data" && -d "$app_data/Documents/ArisaValidacao" ]]; then
 fi
 if [[ -d "$RUNNER_TEMP/ArisaTests.xcresult" ]]; then
     xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ArisaTests.xcresult" --compact > output/validation/results.json
-    if [[ ! -f output/validation/Pessoas-Trilha.png ]]; then
+    if [[ ! -f output/validation/Livre-Vestido-Preto.png ]]; then
         xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ArisaTests.xcresult" --output-path output/validation/attachments
     fi
 fi

@@ -90,32 +90,33 @@ final class StudioTests: XCTestCase {
         }
         XCTAssertEqual(installed, package.ready)
         let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
-        var portrait = PeopleBrief()
-        portrait.appearance = "curly dark hair and a navy linen jacket"
-        portrait.action = "looking at the camera"
-        var hiking = PeopleBrief()
-        hiking.cast = .man
-        hiking.setting = .custom
-        hiking.customSetting = "on a scenic mountain trail through green hills"
-        hiking.appearance = "wearing a red hiking jacket and boots"
-        hiking.action = "walking on the trail"
-        hiking.framing = .full
-        hiking.direction = .documentary
-        for (brief, seed, title) in [(portrait, UInt32(411), "Pessoas-Retrato"),
-                                     (hiking, UInt32(979), "Pessoas-Trilha")] {
-            let image = try DiffusionEngine.generate(prompt: brief.prompt, steps: 20,
-                                                     seed: seed, resources: offline) { step, count in
-                print("\(title): \(step)/\(count)")
-            }
-            XCTAssertEqual(image.width, 512)
-            XCTAssertEqual(image.height, 512)
-            try record(image, title: title)
-            // Detection is diagnostic. The exported pixels also allow direct visual inspection.
-            let detect = VNDetectFaceRectanglesRequest()
-            if (try? VNImageRequestHandler(cgImage: image).perform([detect])) != nil {
-                print("\(title): Vision faces = \(detect.results?.count ?? 0)")
-            }
+        XCTAssertEqual(offline, package.ready)
+        let studio = await MainActor.run { Studio(packageOverride: package) }
+        await MainActor.run {
+            studio.engine = .free
+            studio.prompt = "Uma mulher de vestido preto. Corpo inteiro."
+            studio.seedInput = "1714432173"
+            studio.steps = 20
+            studio.generate()
         }
+        while await studio.busy {
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
+        let (result, message) = await MainActor.run { (studio.artwork, studio.message) }
+        let art = try XCTUnwrap(result, message ?? "")
+        XCTAssertEqual(art.image.width, 512)
+        try record(art.image, title: "Livre-Vestido-Preto")
+        print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
+    }
+
+    func testPortuguesePromptRouting() {
+        let english = PromptLanguage.readyEnglish("Uma mulher de vestido preto. Corpo inteiro.")
+        XCTAssertEqual(english, "a woman wearing a black dress, full body")
+        XCTAssertTrue(Composition.fullLength(english!))
+        XCTAssertEqual(PromptLanguage.readyEnglish("Um homem de camisa branca"), "a man wearing a white shirt")
+        XCTAssertNil(PromptLanguage.readyEnglish("Uma mulher de vestido preto conversando em uma estação de trem"))
+        XCTAssertEqual(PromptLanguage.readyEnglish("a black dress under neon lights"), "a black dress under neon lights")
+        XCTAssertFalse(Composition.fullLength("close-up portrait"))
     }
 
     func testBriefSupportsCustomPeopleAndEnvironments() {
