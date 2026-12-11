@@ -91,7 +91,11 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(installed, package.ready)
         let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
         XCTAssertEqual(offline, package.ready)
+        let photo = try await package.photoPackage.download { _, _ in }
+        XCTAssertEqual(photo, package.photoPackage.ready)
         let studio = await MainActor.run { Studio(packageOverride: package) }
+        let photographic = await studio.photoInstalled
+        XCTAssertTrue(photographic)
         await MainActor.run {
             studio.engine = .free
             studio.prompt = "Uma mulher de vestido preto. Corpo inteiro."

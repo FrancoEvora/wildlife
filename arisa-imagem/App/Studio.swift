@@ -36,6 +36,7 @@ final class Studio: ObservableObject {
     @Published var prompt = ""
     @Published var steps = 20
     @Published var seedInput = ""
+    @Published private(set) var photoInstalled = false
     @Published private(set) var ready: URL?
     @Published private(set) var downloaded: Int64 = 0
     @Published private(set) var artwork: Artwork?
@@ -54,7 +55,8 @@ final class Studio: ObservableObject {
         do {
             let package = try packageOverride ?? ModelPackage.standard()
             self.package = package
-            ready = package.ready
+            photoInstalled = package.photoPackage.ready != nil
+            ready = package.photoPackage.ready ?? package.ready
             downloaded = package.downloaded
         } catch { message = error.localizedDescription }
     }
@@ -118,8 +120,9 @@ final class Studio: ObservableObject {
         operation?.cancel()
     }
 
-    func install(from file: URL? = nil) {
-        guard !busy, let package else { return }
+    func install(from file: URL? = nil, photographic: Bool = false) {
+        guard !busy, let base = package else { return }
+        let package = photographic ? base.photoPackage : base
         let id = start("Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -131,6 +134,7 @@ final class Studio: ObservableObject {
                 if let file { url = try await package.importFile(file, progress: progress) }
                 else { url = try await package.download(progress: progress) }
                 await MainActor.run {
+                    self.photoInstalled = photographic
                     self.ready = url
                     self.finish(id)
                 }

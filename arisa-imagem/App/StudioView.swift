@@ -31,6 +31,14 @@ struct StudioView: View {
                     landscapeControls
                 }
                 if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
+                if studio.engine != .landscape && studio.ready != nil && !studio.photoInstalled && !studio.busy {
+                    Button { studio.install(photographic: true) } label: {
+                        Label("Ativar modelo fotográfico · 917 MB", systemImage: "camera")
+                    }
+                }
+                if studio.engine != .landscape && studio.photoInstalled {
+                    Text("Realistic Vision 5.1 · SG161222 / Core ML por TokForge").font(.caption).foregroundStyle(.secondary)
+                }
                 if studio.engine == .landscape || studio.ready != nil {
                     DisclosureGroup("Ajustes de geração", isExpanded: $advanced) {
                         VStack(alignment: .leading, spacing: 12) {
@@ -106,7 +114,7 @@ struct StudioView: View {
     private var freeControls: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Texto para imagem").font(.title2.weight(.medium))
-            Text("Stable Diffusion 1.5 · 512 × 512")
+            Text(studio.photoInstalled ? "Fotografia · 512 × 512" : "Stable Diffusion 1.5 · 512 × 512")
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Descreva a cena…", text: $studio.prompt, axis: .vertical)
                 .lineLimit(3...8).padding(14)

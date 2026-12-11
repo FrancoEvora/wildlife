@@ -43,6 +43,10 @@ enum Composition {
     }
     static func instruction(_ text: String) -> String {
         guard fullLength(text) else { return text }
+        if text.range(of: #"^a (woman|man|person) wearing a [a-z]+ (dress|shirt|blouse|coat|suit|jacket), full body$"#, options: .regularExpression) != nil {
+            let outfit = text.replacingOccurrences(of: ", full body", with: "")
+            return "Contemporary fashion catalog photograph of " + outfit + ", full length standing model, entire outfit and shoes in frame, camera several meters away, floor visible below the shoes, neutral studio backdrop, natural skin detail"
+        }
         return "Wide full-length shot, " + text + ", entire figure within the frame, space above the head, both feet visible with floor below the feet"
     }
 }

@@ -1,4 +1,4 @@
-# Arisa Imagem 1.1
+# Arisa Imagem 1.2
 
 Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos diretamente do distribuidor. A geração recebe os parâmetros e devolve um PNG no próprio aparelho. O app solicita acesso de adição a Fotos quando você toca em **Salvar em Fotos**.
 
@@ -12,6 +12,8 @@ Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos 
 Em pedidos de corpo inteiro, o app orienta a composição e estima a posição da cabeça e dos tornozelos. Se a primeira imagem falhar nessa verificação, tenta a semente seguinte. A imagem escolhida exibe a semente usada e, quando necessário, um aviso de enquadramento. O detector não avalia a cor da roupa nem a correção de cada mão.
 
 Os modos Pessoas e Livre mantêm a verificação de imagem incluída na distribuição do modelo. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
+
+Para fotos de pessoas, toque em **Ativar modelo fotográfico · 917 MB** depois de instalar o pacote base. O app usa Realistic Vision 5.1 nos modos Pessoas e Livre após a instalação e conserva o verificador de imagens do pacote base. [Pesos de SG161222](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE). [Distribuição Core ML por TokForge e licença](https://huggingface.co/darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit).
 
 ## Modelos
 

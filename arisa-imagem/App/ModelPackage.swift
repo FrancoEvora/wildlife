@@ -4,18 +4,21 @@ import ZIPFoundation
 
 /// Installs a fixed, verified model. Only this component uses the network.
 struct ModelPackage {
-    static let revision = "04a6a0bdd66fb8da470c14e56d762343ef579d88"
-    static let digest = "49a6ac1f62e12a2b3e426730d686fa466e30cba11c03b85305775714fb9814ec"
-    static let byteCount: Int64 = 1_565_721_769
+    let directory: URL
+    var photographic = false
+    var photoPackage: ModelPackage { ModelPackage(directory: directory, photographic: true) }
+    private var revision: String { photographic ? "ed55e30907cca99fa89521d24a00612688fe3af2" : "04a6a0bdd66fb8da470c14e56d762343ef579d88" }
+    private var digest: String { photographic ? "f39611acf39178af4f13e5c29205f80a48dc92d8a78c63fcbc0bad203d6fc87e" : "49a6ac1f62e12a2b3e426730d686fa466e30cba11c03b85305775714fb9814ec" }
+    private var byteCount: Int64 { photographic ? 916_522_756 : 1_565_721_769 }
     static let partSize: Int64 = 32 * 1024 * 1024
-    static let archiveBase = "coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled"
-    static var source: URL {
-        URL(string: "https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/\(revision)/\(archiveBase).zip")!
+    private var archiveBase: String { photographic ? "RealisticVision-5.1_palettized_split_einsum_v2_compiled" : "coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled" }
+    private var source: URL {
+        let repository = photographic ? "darkmaniac7/TokForge-RealisticVision-5.1-CoreML-6bit" : "apple/coreml-stable-diffusion-v1-5-palettized"
+        return URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(archiveBase).zip")!
     }
 
-    let directory: URL
-    private var installed: URL { directory.appendingPathComponent("sd15-" + Self.revision, isDirectory: true) }
-    private var partial: URL { directory.appendingPathComponent(Self.digest + ".part") }
+    private var installed: URL { directory.appendingPathComponent((photographic ? "rv51-" : "sd15-") + revision, isDirectory: true) }
+    private var partial: URL { directory.appendingPathComponent(digest + ".part") }
     private let fm = FileManager.default
 
     static func standard() throws -> ModelPackage {
@@ -56,9 +59,9 @@ struct ModelPackage {
     func download(progress: @escaping (String, Double?) -> Void) async throws -> URL {
         if let ready { return ready }
         try prepare()
-        if downloaded > Self.byteCount { try fm.removeItem(at: partial) }
+        if downloaded > byteCount { try fm.removeItem(at: partial) }
         // The compressed archive and the unpacked weights coexist briefly.
-        try requireSpace(3_650_000_000 - downloaded)
+        try requireSpace((photographic ? 2_650_000_000 : 3_650_000_000) - downloaded)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 90
         config.timeoutIntervalForResource = 3600
@@ -69,12 +72,12 @@ struct ModelPackage {
                 throw StudioError.message("O iPhone não conseguiu criar o arquivo de download.")
             }
         }
-        while downloaded < Self.byteCount {
+        while downloaded < byteCount {
             try Task.checkCancellation()
             let start = downloaded
-            let end = min(start + Self.partSize, Self.byteCount) - 1
-            progress("Baixando o modelo", Double(start) / Double(Self.byteCount))
-            var components = URLComponents(url: Self.source, resolvingAgainstBaseURL: false)!
+            let end = min(start + Self.partSize, byteCount) - 1
+            progress("Baixando o modelo", Double(start) / Double(byteCount))
+            var components = URLComponents(url: source, resolvingAgainstBaseURL: false)!
             components.queryItems = [URLQueryItem(name: "download", value: "true"),
                                      URLQueryItem(name: "part", value: String(start))]
             var request = URLRequest(url: components.url!)
@@ -84,11 +87,11 @@ struct ModelPackage {
             try Task.checkCancellation()
             guard let response = rawResponse as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             let length = try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            if response.statusCode == 200 && Int64(length) == Self.byteCount {
+            if response.statusCode == 200 && Int64(length) == byteCount {
                 // Some mirrors return the complete file for a Range request.
                 _ = try fm.replaceItemAt(partial, withItemAt: temp)
             } else {
-                let range = "bytes \(start)-\(end)/\(Self.byteCount)"
+                let range = "bytes \(start)-\(end)/\(byteCount)"
                 if response.statusCode != 206 {
                     try await downloadWholeFile(using: session, progress: progress)
                     break
@@ -113,12 +116,12 @@ struct ModelPackage {
 
     private func downloadWholeFile(using session: URLSession, progress: (String, Double?) -> Void) async throws {
         progress("O servidor está enviando o pacote completo", nil)
-        let (file, raw) = try await session.download(from: Self.source)
+        let (file, raw) = try await session.download(from: source)
         defer { try? fm.removeItem(at: file) }
         try Task.checkCancellation()
         let length = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard let response = raw as? HTTPURLResponse, response.statusCode == 200,
-              Int64(length) == Self.byteCount else {
+              Int64(length) == byteCount else {
             throw StudioError.message("Não foi possível baixar o pacote. Você pode retomar ou importar o ZIP de Arquivos.")
         }
         _ = try fm.replaceItemAt(partial, withItemAt: file)
@@ -155,7 +158,7 @@ struct ModelPackage {
     }
 
     private func installVerifiedZip(_ zip: URL, progress: @escaping (String, Double?) -> Void) async throws -> URL {
-        guard Int64(try zip.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) == Self.byteCount else {
+        guard Int64(try zip.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) == byteCount else {
             throw PackageError.invalidArchive
         }
         let handle = try FileHandle(forReadingFrom: zip)
@@ -166,10 +169,10 @@ struct ModelPackage {
             try Task.checkCancellation()
             hash.update(data: chunk)
             counted += Int64(chunk.count)
-            progress("Conferindo a integridade", Double(counted) / Double(Self.byteCount))
+            progress("Conferindo a integridade", Double(counted) / Double(byteCount))
         }
         let calculated = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        guard calculated == Self.digest else { throw PackageError.invalidArchive }
+        guard calculated == digest else { throw PackageError.invalidArchive }
         let staging = directory.appendingPathComponent("installing-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
@@ -180,8 +183,25 @@ struct ModelPackage {
             try fm.unzipItem(at: zip, to: staging, progress: extraction)
         } onCancel: { extraction.cancel() }
         try Task.checkCancellation()
-        let nested = staging.appendingPathComponent(Self.archiveBase, isDirectory: true)
-        let root = validResources(at: nested) ? nested : staging
+        let walker = fm.enumerator(at: staging, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        var resourceRoot: URL?
+        while let file = walker?.nextObject() as? URL {
+            if file.lastPathComponent == "vocab.json" {
+                resourceRoot = file.deletingLastPathComponent()
+                break
+            }
+        }
+        guard let root = resourceRoot else { throw PackageError.invalidArchive }
+        if photographic {
+            guard let original = ModelPackage(directory: directory).ready else {
+                throw StudioError.message("Instale o modelo base antes do pacote fotográfico.")
+            }
+            let checker = "SafetyChecker.mlmodelc"
+            let destination = root.appendingPathComponent(checker)
+            if !fm.fileExists(atPath: destination.path) {
+                try fm.copyItem(at: original.appendingPathComponent(checker), to: destination)
+            }
+        }
         guard validResources(at: root) else { throw PackageError.invalidArchive }
         if fm.fileExists(atPath: installed.path) { try fm.removeItem(at: installed) }
         try fm.moveItem(at: root, to: installed)
