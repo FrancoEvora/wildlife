@@ -1,0 +1,46 @@
+name: Arisa — geração local
+on:
+  push:
+    branches: [render/arisa-151-e6d8f1]
+permissions:
+  contents: read
+jobs:
+  imagem:
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar o iPhone
+        working-directory: arisa-imagem
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen generate
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          all_devices=json.load(sys.stdin)["devices"]
+          runtimes=sorted((k for k in all_devices if ".iOS-" in k), key=lambda s: tuple(int(n) for n in s.split("iOS-")[1].split("-") if n.isdigit()), reverse=True)
+          print(next(d["udid"] for r in runtimes for d in all_devices[r] if d["isAvailable"] and d["name"].startswith("iPhone")))')"
+          echo "RENDER_DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Gerar com o aplicativo
+        working-directory: arisa-imagem
+        run: |
+          xcodebuild -project ArisaImagem.xcodeproj -scheme ArisaImagem -configuration Debug \
+            -destination "platform=iOS Simulator,id=$RENDER_DEVICE" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/arisa-build" CODE_SIGNING_ALLOWED=NO \
+            -only-testing:StudioTests/GalleryRenderTests/testRenderStudy test
+      - name: Preparar entrega privada
+        working-directory: arisa-imagem
+        run: |
+          app_data="$(xcrun simctl get_app_container "$RENDER_DEVICE" br.com.arisa.imagem data)"
+          test -s "$app_data/Documents/StudioRender.png"
+          openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
+          "$openssl_bin" cms -encrypt -binary -aes-256-gcm -in "$app_data/Documents/StudioRender.png" \
+            -out "$RUNNER_TEMP/render.cms" -outform DER Validation/Render/recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-render
+          path: ${{ runner.temp }}/render.cms
+          retention-days: 1
+          if-no-files-found: error
