@@ -1,0 +1,15 @@
+name: Arisa Imagem — verificar pesos
+on:
+  push:
+    branches: [build/arisa-imagem-1]
+    paths: ['arisa-imagem/Validation/fetch-model.sh', '.github/workflows/arisa-verificar-modelo.yml']
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir pacote publicado pelo distribuidor
+        run: bash arisa-imagem/Validation/fetch-model.sh "$RUNNER_TEMP/model.zip"
