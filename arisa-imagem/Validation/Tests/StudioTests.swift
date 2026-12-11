@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import UIKit
+import Vision
 import XCTest
 @testable import ArisaImagem
 
@@ -21,7 +22,12 @@ final class StudioTests: XCTestCase {
         let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         let red = (0..<256).map { Int(pixels[$0 * 4]) }
         XCTAssertGreaterThan((red.max() ?? 0) - (red.min() ?? 0), 12)
-        let attachment = XCTAttachment(data: try png(image), uniformTypeIdentifier: "public.png")
+        let bytes = try png(image)
+        let previews = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ArisaValidacao", isDirectory: true)
+        try FileManager.default.createDirectory(at: previews, withIntermediateDirectories: true)
+        try bytes.write(to: previews.appendingPathComponent(title + ".png"), options: .atomic)
+        let attachment = XCTAttachment(data: bytes, uniformTypeIdentifier: "public.png")
         attachment.name = title + ".png"
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -46,6 +52,7 @@ final class StudioTests: XCTestCase {
     @MainActor
     func testStudioGenerateButtonProducesArtwork() async throws {
         let studio = Studio()
+        XCTAssertEqual(studio.engine, .people)
         studio.engine = .landscape
         studio.scene = .hills
         studio.light = .morning
@@ -83,12 +90,45 @@ final class StudioTests: XCTestCase {
         }
         XCTAssertEqual(installed, package.ready)
         let offline = try await package.download { _, _ in XCTFail("Installed model requested a new download") }
-        let image = try DiffusionEngine.generate(prompt: "A small fishing boat on a blue lake, landscape photograph",
-                                                 steps: 6, seed: 25, resources: offline) { step, count in
-            print("Diffusion \(step)/\(count)")
+        var portrait = PeopleBrief()
+        portrait.appearance = "curly dark hair and a navy linen jacket"
+        portrait.action = "looking at the camera"
+        var hiking = PeopleBrief()
+        hiking.cast = .man
+        hiking.setting = .custom
+        hiking.customSetting = "on a scenic mountain trail through green hills"
+        hiking.appearance = "wearing a red hiking jacket and boots"
+        hiking.action = "walking on the trail"
+        hiking.framing = .full
+        hiking.direction = .documentary
+        for (brief, seed, title) in [(portrait, UInt32(411), "Pessoas-Retrato"),
+                                     (hiking, UInt32(979), "Pessoas-Trilha")] {
+            let image = try DiffusionEngine.generate(prompt: brief.prompt, steps: 20,
+                                                     seed: seed, resources: offline) { step, count in
+                print("\(title): \(step)/\(count)")
+            }
+            XCTAssertEqual(image.width, 512)
+            XCTAssertEqual(image.height, 512)
+            try record(image, title: title)
+            // Detection is diagnostic. The exported pixels also allow direct visual inspection.
+            let detect = VNDetectFaceRectanglesRequest()
+            if (try? VNImageRequestHandler(cgImage: image).perform([detect])) != nil {
+                print("\(title): Vision faces = \(detect.results?.count ?? 0)")
+            }
         }
-        XCTAssertEqual(image.width, 512)
-        XCTAssertEqual(image.height, 512)
-        try record(image, title: "StableDiffusion")
+    }
+
+    func testBriefSupportsCustomPeopleAndEnvironments() {
+        var scene = PeopleBrief()
+        scene.cast = .pair
+        scene.setting = .custom
+        XCTAssertFalse(scene.complete)
+        scene.customSetting = "on a train platform"
+        scene.action = "boarding a train"
+        scene.framing = .wide
+        XCTAssertTrue(scene.complete)
+        for detail in ["two people", "on a train platform", "boarding a train", "wide environmental shot"] {
+            XCTAssertTrue(scene.prompt.contains(detail))
+        }
     }
 }

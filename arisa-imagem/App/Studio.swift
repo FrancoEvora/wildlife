@@ -5,12 +5,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Engine: String, CaseIterable, Identifiable {
-    case landscape = "Paisagens"
+    case people = "Pessoas"
     case free = "Livre"
+    case landscape = "Paisagens"
     var id: Self { self }
 }
 
 enum Recipe: Equatable {
+    case people(PeopleBrief, Int)
     case landscape(Landscape, Daylight)
     case diffusion(String, Int)
 }
@@ -26,7 +28,8 @@ struct Artwork {
 
 @MainActor
 final class Studio: ObservableObject {
-    @Published var engine: Engine = .landscape
+    @Published var engine: Engine = .people
+    @Published var people = PeopleBrief()
     @Published var scene: Landscape = .lake
     @Published var light: Daylight = .evening
     @Published var prompt = ""
@@ -50,16 +53,21 @@ final class Studio: ObservableObject {
             self.package = package
             ready = package.ready
             downloaded = package.downloaded
-            engine = ready == nil ? .landscape : .free
         } catch { message = error.localizedDescription }
     }
 
     var canGenerate: Bool {
-        !busy && (engine == .landscape || (ready != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        guard !busy else { return false }
+        switch engine {
+        case .people: return ready != nil && people.complete
+        case .free: return ready != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .landscape: return true
+        }
     }
 
     var recipe: Recipe {
         switch engine {
+        case .people: return .people(people, steps)
         case .landscape: return .landscape(scene, light)
         case .free: return .diffusion(prompt.trimmingCharacters(in: .whitespacesAndNewlines), steps)
         }
@@ -131,27 +139,33 @@ final class Studio: ObservableObject {
             message = "Use uma semente entre 0 e 4294967295, ou deixe o campo vazio."
             return
         }
-        let chosen = engine, subject = scene, time = light, text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let iterations = steps, modelFolder = ready, selectedRecipe = recipe
+        let selectedRecipe = recipe, modelFolder = ready
         if newVariation, !input.isEmpty { seedInput = String(seed) }
-        let id = start(chosen == .landscape ? "Gerando a paisagem" : "Carregando os pesos no iPhone")
+        let id = start(engine == .landscape ? "Gerando a paisagem" : "Carregando os pesos no iPhone")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
                 let began = Date()
                 let image: CGImage
                 let title: String
-                if chosen == .landscape {
-                    image = try LandscapeEngine.generate(scene: subject, light: time, seed: seed)
-                    title = subject.title + " · " + time.title
-                } else {
-                    guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração livre.") }
-                    image = try DiffusionEngine.generate(prompt: text, steps: iterations, seed: seed, resources: folder) { step, total in
+                func renderDiffusion(_ prompt: String, steps: Int) throws -> CGImage {
+                    guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração de imagens.") }
+                    return try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: seed, resources: folder) { step, total in
                         Task { @MainActor in
                             self.update("Gerando · passo \(step) de \(total)", Double(step) / Double(total), id)
                         }
                     }
-                    title = text
+                }
+                switch selectedRecipe {
+                case .landscape(let scene, let light):
+                    image = try LandscapeEngine.generate(scene: scene, light: light, seed: seed)
+                    title = scene.title + " · " + light.title
+                case .people(let brief, let steps):
+                    image = try renderDiffusion(brief.prompt, steps: steps)
+                    title = brief.label
+                case .diffusion(let prompt, let steps):
+                    image = try renderDiffusion(prompt, steps: steps)
+                    title = prompt
                 }
                 try Task.checkCancellation()
                 let result = Artwork(recipe: selectedRecipe, image: image, title: title, seed: seed, elapsed: Date().timeIntervalSince(began))

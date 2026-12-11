@@ -5,22 +5,23 @@ Aplicativo nativo para iPhone com iOS 17 ou posterior. O instalador baixa pesos 
 ## Usar no iPhone
 
 1. No Sideloadly, selecione o iPhone e assine o IPA com sua conta habitual.
-2. Em **Paisagens**, escolha cenário e luz e toque em **Gerar imagem**. O modelo Horizonte vem no IPA.
-3. Para usar **Livre**, toque em **Baixar modelo**. O pacote tem 1.565.721.769 bytes. Reserve cerca de 4 GB livres durante a instalação. Se preferir baixar em outro dispositivo, transfira o ZIP oficial para Arquivos e escolha **Importar o ZIP oficial de Arquivos**.
-4. Depois da instalação, a geração livre também funciona em modo avião. Descreva a cena, escolha a quantidade de passos em **Ajustes de geração** e gere a imagem. O codificador de texto do SD 1.5 funciona melhor em inglês.
+2. Na tela inicial **Pessoas**, toque em **Baixar modelo**. O pacote compartilhado com o modo Livre tem 1.565.721.769 bytes. Reserve cerca de 4 GB durante a instalação. Também é possível transferir o ZIP oficial para o iPhone e escolher **Importar o ZIP oficial de Arquivos**.
+3. Selecione quem aparece, o ambiente, a ação, a roupa, o estilo visual e o enquadramento. Para uma situação própria, use **Outro ambiente…**. As opções em português são convertidas em instruções para o modelo. No iOS 18 ou posterior, o botão de tradução opcional usa a tradução do sistema nos campos digitados e pode solicitar os idiomas na primeira utilização.
+4. Toque em **Gerar imagem**. Depois de instalar os pesos, a geração funciona em modo avião. O modo **Livre** aceita uma descrição única. **Paisagens** inclui o modelo Horizonte e já pode ser usado desde a instalação do IPA.
 
-O modo Livre mantém a verificação de imagem incluída na distribuição do modelo. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
+Os modos Pessoas e Livre mantêm a verificação de imagem incluída na distribuição do modelo. Os diretórios de pesos ficam fora do backup do iCloud. Mantenha o app em primeiro plano durante a instalação e a geração. Um download interrompido pode continuar dos bytes já gravados.
 
 ## Modelos
 
 | Modo | Origem | Entrada | Saída |
 | --- | --- | --- | --- |
+| Pessoas | Stable Diffusion v1.5 pré-treinado com direção de cena no app | Elenco, ambiente, aparência, ação, enquadramento, estilo e semente | Imagem de 512 × 512 |
 | Horizonte | Modelo generativo linear treinado para este app | Cenário, luz e semente | Ilustração PNG de 1024 × 1024 |
 | Livre | Stable Diffusion v1.5 pré-treinado, versão Core ML paletizada publicada pela Apple | Descrição, semente e número de passos | Imagem de 512 × 512 |
 
-Horizonte aprende a distribuição de contornos, posição e raio do disco solar para três cenários. O treino ajusta a média e 16 componentes principais por cenário usando 2.048 composições sintéticas por classe. O arquivo `Horizonte.mlmodel` contém 8.313 coeficientes. Recebe um vetor latente de 51 valores e devolve 163 parâmetros de composição. O renderizador Swift aplica a paleta de luz, desenha os contornos e finaliza a imagem. O modelo também roda separadamente em Core ML com esse contrato de entrada e saída.
+Horizonte aprende a distribuição de contornos, posição e raio do disco solar para três cenários. O treino ajusta a média e 16 componentes principais por cenário usando 2.048 composições sintéticas por classe. O arquivo `Horizonte.mlmodel` contém 8.313 coeficientes. Recebe um vetor latente de 51 valores e devolve 163 parâmetros de composição. O renderizador Swift aplica a paleta de luz, desenha os contornos e finaliza a imagem. O gerador de pessoas usa os pesos pré-treinados publicados pela Apple. Nenhum ajuste com fotografias pessoais foi realizado. Horizonte também roda separadamente em Core ML com esse contrato de entrada e saída.
 
-No conjunto sintético de validação (128 amostras por classe), o erro quadrático médio em raiz para os parâmetros normalizados foi de 0,0223 para serras, 0,0082 para represas e 0,0118 para dunas. Essa métrica avalia a representação das composições dentro desse domínio.
+No conjunto sintético de validação (128 amostras por classe), o raiz do erro quadrático médio para os parâmetros normalizados foi de 0,0223 para serras, 0,0082 para represas e 0,0118 para dunas. Essa métrica avalia a representação das composições dentro desse domínio.
 
 O pacote de geração livre é verificado com SHA-256 antes da extração. A revisão usada é `04a6a0bdd66fb8da470c14e56d762343ef579d88`. [Distribuição e ficha do modelo](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized). [ZIP oficial utilizado pelo app](https://huggingface.co/apple/coreml-stable-diffusion-v1-5-palettized/resolve/04a6a0bdd66fb8da470c14e56d762343ef579d88/coreml-stable-diffusion-v1-5-palettized_split_einsum_v2_compiled.zip).
 

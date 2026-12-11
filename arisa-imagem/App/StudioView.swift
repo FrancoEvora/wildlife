@@ -25,7 +25,15 @@ struct StudioView: View {
                 Picker("Gerador", selection: $studio.engine) {
                     ForEach(Engine.allCases) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).disabled(studio.busy)
-                if studio.engine == .landscape { landscapeControls } else { freeControls }
+                switch studio.engine {
+                case .people:
+                    PeopleFields(brief: $studio.people, message: $studio.message).disabled(studio.busy)
+                case .free:
+                    freeControls
+                case .landscape:
+                    landscapeControls
+                }
+                if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
                 if studio.engine == .landscape || studio.ready != nil {
                     DisclosureGroup("Ajustes de geração", isExpanded: $advanced) {
                         VStack(alignment: .leading, spacing: 12) {
@@ -33,7 +41,7 @@ struct StudioView: View {
                                 .textFieldStyle(.roundedBorder).keyboardType(.numberPad).focused($editing)
                             Text("Repita a semente e os ajustes para recriar a composição.")
                                 .font(.footnote).foregroundStyle(.secondary)
-                            if studio.engine == .free {
+                            if studio.engine != .landscape {
                                 Picker("Passos", selection: $studio.steps) {
                                     ForEach([12, 20, 30], id: \.self) { Text("\($0) passos").tag($0) }
                                 }.pickerStyle(.segmented)
@@ -103,19 +111,22 @@ struct StudioView: View {
                     studio.prompt = "Wildlife photograph of a kingfisher perched on a branch above a quiet lake, soft morning light, detailed feathers"
                 }.font(.subheadline).disabled(studio.busy)
             }
-            if studio.ready == nil && !studio.busy {
-                Divider()
-                Text("Instale o modelo uma vez para gerar em modo avião. Download de 1,57 GB. Reserve 4 GB livres.")
-                    .font(.subheadline)
-                Button {
-                    editing = false
-                    studio.install()
-                } label: {
-                    Label(studio.downloaded > 0 ? "Retomar download" : "Baixar modelo", systemImage: "arrow.down.circle")
-                }.buttonStyle(StudioButton())
-                Button("Importar o ZIP oficial de Arquivos") { filePicker = true }
-                    .font(.subheadline)
-            }
+        }
+    }
+
+    private var installation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text("Baixe o modelo de pessoas e geração livre uma vez. São 1,57 GB. Reserve 4 GB livres durante a instalação.")
+                .font(.subheadline)
+            Button {
+                editing = false
+                studio.install()
+            } label: {
+                Label(studio.downloaded > 0 ? "Retomar download" : "Baixar modelo", systemImage: "arrow.down.circle")
+            }.buttonStyle(StudioButton())
+            Button("Importar o ZIP oficial de Arquivos") { filePicker = true }
+                .font(.subheadline)
         }
     }
 
