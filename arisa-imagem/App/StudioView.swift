@@ -145,8 +145,10 @@ struct StudioView: View {
                     Label("Salvar em Fotos", systemImage: "square.and.arrow.down")
                 }.disabled(studio.saving)
                 Spacer()
-                Button("Nova variação") { studio.generate(newVariation: true) }
-                    .disabled(!studio.canGenerate)
+                if art.recipe == studio.recipe {
+                    Button("Nova variação") { studio.generate(newVariation: true) }
+                        .disabled(!studio.canGenerate)
+                }
             }.font(.subheadline.weight(.medium))
         }
     }

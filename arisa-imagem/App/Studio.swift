@@ -10,7 +10,13 @@ enum Engine: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+enum Recipe: Equatable {
+    case landscape(Landscape, Daylight)
+    case diffusion(String, Int)
+}
+
 struct Artwork {
+    let recipe: Recipe
     let image: CGImage
     let title: String
     let seed: UInt32
@@ -50,6 +56,13 @@ final class Studio: ObservableObject {
 
     var canGenerate: Bool {
         !busy && (engine == .landscape || (ready != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+    }
+
+    var recipe: Recipe {
+        switch engine {
+        case .landscape: return .landscape(scene, light)
+        case .free: return .diffusion(prompt.trimmingCharacters(in: .whitespacesAndNewlines), steps)
+        }
     }
 
     private func start(_ label: String) -> UUID {
@@ -119,7 +132,7 @@ final class Studio: ObservableObject {
             return
         }
         let chosen = engine, subject = scene, time = light, text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let iterations = steps, modelFolder = ready
+        let iterations = steps, modelFolder = ready, selectedRecipe = recipe
         if newVariation, !input.isEmpty { seedInput = String(seed) }
         let id = start(chosen == .landscape ? "Gerando a paisagem" : "Carregando os pesos no iPhone")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
@@ -141,7 +154,7 @@ final class Studio: ObservableObject {
                     title = text
                 }
                 try Task.checkCancellation()
-                let result = Artwork(image: image, title: title, seed: seed, elapsed: Date().timeIntervalSince(began))
+                let result = Artwork(recipe: selectedRecipe, image: image, title: title, seed: seed, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

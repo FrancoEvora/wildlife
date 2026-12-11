@@ -12,8 +12,15 @@ mkdir -p "$out/Payload"
 ditto "$app" "$out/Payload/ArisaImagem.app"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = 'br.com.arisa.imagem'
 test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = 'iPhoneOS'
-lipo -verify_arch arm64 "$app/ArisaImagem"
+lipo "$app/ArisaImagem" -verify_arch arm64
 test -f "$app/Horizonte.mlmodelc/coremldata.bin"
+notices="$out/Payload/ArisaImagem.app/Acknowledgements"
+mkdir -p "$notices"
+for checkout in "$build_dir"/SourcePackages/checkouts/*; do
+    for notice in "$checkout"/LICENSE "$checkout"/LICENSE.* "$checkout"/NOTICE "$checkout"/NOTICE.*; do
+        if [[ -f "$notice" ]]; then cp "$notice" "$notices/$(basename "$checkout")-$(basename "$notice").txt"; fi
+    done
+done
 (cd "$out" && ditto -c -k --norsrc --keepParent Payload Arisa-Imagem-1.0.ipa)
 unzip -tq "$out/Arisa-Imagem-1.0.ipa"
 shasum -a 256 "$out/Arisa-Imagem-1.0.ipa"

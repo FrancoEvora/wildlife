@@ -89,8 +89,11 @@ struct ModelPackage {
                 _ = try fm.replaceItemAt(partial, withItemAt: temp)
             } else {
                 let range = "bytes \(start)-\(end)/\(Self.byteCount)"
-                guard response.statusCode == 206,
-                      response.value(forHTTPHeaderField: "Content-Range") == range,
+                if response.statusCode != 206 {
+                    try await downloadWholeFile(using: session, progress: progress)
+                    break
+                }
+                guard response.value(forHTTPHeaderField: "Content-Range") == range,
                       Int64(length) == end - start + 1 else {
                     throw StudioError.message("O servidor não entregou o trecho solicitado (HTTP \(response.statusCode)). Toque em retomar.")
                 }
@@ -106,6 +109,19 @@ struct ModelPackage {
             try? fm.removeItem(at: partial)
             throw PackageError.invalidArchive
         }
+    }
+
+    private func downloadWholeFile(using session: URLSession, progress: (String, Double?) -> Void) async throws {
+        progress("O servidor está enviando o pacote completo", nil)
+        let (file, raw) = try await session.download(from: Self.source)
+        defer { try? fm.removeItem(at: file) }
+        try Task.checkCancellation()
+        let length = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard let response = raw as? HTTPURLResponse, response.statusCode == 200,
+              Int64(length) == Self.byteCount else {
+            throw StudioError.message("Não foi possível baixar o pacote. Você pode retomar ou importar o ZIP de Arquivos.")
+        }
+        _ = try fm.replaceItemAt(partial, withItemAt: file)
     }
 
     private func append(contentsOf fragment: URL) throws {

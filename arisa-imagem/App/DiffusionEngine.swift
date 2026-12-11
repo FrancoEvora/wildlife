@@ -28,8 +28,11 @@ enum DiffusionEngine {
             return !Task.isCancelled
         }
         try Task.checkCancellation()
-        guard let frame = output.first, let image = frame else {
+        guard let frame = output.first else {
             throw StudioError.message("O modelo não devolveu uma imagem. Tente outra descrição ou semente.")
+        }
+        guard let image = frame else {
+            throw StudioError.message("O verificador local do Stable Diffusion sinalizou esta imagem.")
         }
         return image
     }
