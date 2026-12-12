@@ -34,16 +34,12 @@ jobs:
           name: Arisa-retrato
           path: arisa-imagem/output/validation-portrait
           if-no-files-found: ignore
-      - name: Instalar e testar os dois modelos no simulador iOS
-        run: bash arisa-imagem/Validation/test-ios.sh suite
-      - name: Imagens e resultados do teste
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Arisa-validacao
-          path: arisa-imagem/output/validation-suite
-          if-no-files-found: ignore
   fotografia:
+    name: Fotografia (${{ matrix.cena }})
+    strategy:
+      fail-fast: false
+      matrix:
+        cena: [z, cafe, suite]
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -54,11 +50,11 @@ jobs:
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           bash Validation/prepare-z.sh
           xcodegen generate
-      - name: Gerar fotografia de corpo inteiro
-        run: bash arisa-imagem/Validation/test-ios.sh z
+      - name: Validar geração no app
+        run: bash arisa-imagem/Validation/test-ios.sh "${{ matrix.cena }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Arisa-ZImage
-          path: arisa-imagem/output/validation-z
+          name: Arisa-fotografia-${{ matrix.cena }}
+          path: arisa-imagem/output/validation-${{ matrix.cena }}
           if-no-files-found: ignore

@@ -193,6 +193,29 @@ final class StudioTests: XCTestCase {
 
     }
 
+    @MainActor
+    func testCafeSceneMatchesText() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let studio = Studio(packageOverride: ModelPackage(directory: folder))
+        studio.engine = .free
+        studio.prompt = "A woman sitting at a table inside a cafe, wearing a red jacket, a white coffee cup on the wooden table, daylight through the window"
+        studio.seedInput = "5707"
+        studio.steps = 20
+        studio.install()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        _ = try XCTUnwrap(studio.ready, studio.message ?? "")
+        studio.installVisual()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        XCTAssertTrue(studio.visualReady, studio.message ?? "")
+        studio.generate()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        let result = try XCTUnwrap(studio.artwork, studio.message ?? "")
+        try record(result.image, title: "Cafe-Jaqueta-Vermelha")
+        XCTAssertTrue(result.generationPrompt?.contains(studio.prompt) == true)
+        print("Cafe: tempo \(result.elapsed), nota \(result.note ?? "sem ressalvas")")
+    }
+
     func testClosePortraitKeepsOriginalGlasses() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

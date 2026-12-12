@@ -4,9 +4,10 @@ cd "$(dirname "$0")/.."
 group="${1:-all}"
 test_filter=()
 case "$group" in
+    cafe) test_filter+=("-only-testing:StudioTests/StudioTests/testCafeSceneMatchesText") ;;
     z) test_filter+=("-only-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage") ;;
     portrait) test_filter+=("-only-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
-    suite) test_filter+=("-skip-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage" "-skip-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
+    suite) test_filter+=("-skip-testing:StudioTests/StudioTests/testCafeSceneMatchesText" "-skip-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage" "-skip-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
     all) ;;
     *) exit 2 ;;
 esac
