@@ -1,0 +1,60 @@
+name: Sonda iOS
+on:
+  push:
+    branches: [sonda-wifi-1.2]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone and simulator
+        run: |
+          set -eu
+          xcodebuild -version
+          for sdk in iphoneos iphonesimulator; do
+            app="$sdk/Payload/Sonda.app"
+            mkdir -p "$app"
+            cp Sonda/*.png Sonda/*.plist Sonda/*.xcprivacy Sonda/*.html Sonda/*.css Sonda/*.js "$app/"
+            target=arm64-apple-ios17.0
+            if [ "$sdk" = iphonesimulator ]; then
+              target="$(uname -m)-apple-ios17.0-simulator"
+              plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
+            fi
+            xcrun --sdk "$sdk" clang -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" -target "$target" -fobjc-arc -fblocks -O2 -framework UIKit -framework Foundation -framework WebKit -framework Network Sonda/main.m -o "$app/Sonda"
+            plutil -lint "$app/Info.plist"
+            codesign --force --sign - "$app"
+            codesign -vv --verify "$app"
+          done
+          cd iphoneos
+          ditto -c -k --keepParent Payload Sonda-WiFi-1.2.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sonda-1.2
+          path: iphoneos/Sonda-WiFi-1.2.ipa
+      - name: Launch and check the radar twice
+        run: |
+          set -eu
+          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json;print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" iphonesimulator/Payload/Sonda.app
+          id=br.com.sondawifi.ios
+          marker="$(xcrun simctl get_app_container "$device" "$id" data)/Documents/ready"
+          for pass in 1 2; do
+            xcrun simctl launch "$device" "$id"
+            for i in {1..45}; do
+              if [ -f "$marker" ]; then break; fi
+              sleep 1
+            done
+            if [ ! -f "$marker" ]; then
+              xcrun simctl spawn "$device" log show --last 1m --predicate 'process == "Sonda"' | tail -80
+              exit 1
+            fi
+            grep -q OK "$marker"
+            mv "$marker" "$marker.$pass"
+            xcrun simctl terminate "$device" "$id"
+            echo "Launch $pass passed"
+          done

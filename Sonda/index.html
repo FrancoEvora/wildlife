@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>Sonda Wi-Fi</title><link rel="stylesheet" href="app.css"><script defer src="app.js"></script></head><body>
+<div id="shell">
+<header><div class="brand"><span class="mark" aria-hidden="true">◉</span> Sonda <b>Wi-Fi</b></div><span class="badge" id="wifi"><i></i>Verificando</span></header>
+<main>
+<section id="panel-medir" aria-labelledby="titleLive">
+<div class="intro"><h1 id="titleLive">Teste do roteador</h1><p>Meça a estabilidade do Wi-Fi neste ponto.</p></div>
+<div class="readout">
+<div class="readingTop"><span class="eyebrow">RESPOSTA LOCAL</span><span class="sample" id="progress">0 / 12</span></div>
+<div class="primary"><strong id="latency">—</strong> <span>ms</span></div>
+<p class="interpret" id="verdict" aria-live="polite">Aguardando medição</p>
+<div class="chart" id="chart" role="img" aria-label="Aguardando amostras"></div>
+<div class="axis"><span>INÍCIO</span><span id="scale">12 ENVIOS</span></div>
+</div>
+<div class="stats"><div><span>Variação média</span><strong id="jitter">—</strong></div><div><span>Sem resposta</span><strong id="loss">—</strong></div></div>
+<button class="primaryButton" id="measure" disabled>Iniciar medição</button>
+<p class="hint" id="connection" role="status">Procurando a rota Wi-Fi…</p>
+<div class="saveBox" id="savePingBox" hidden><label for="pingName">Nome do ambiente</label><div class="inputRow"><input id="pingName" maxlength="60" placeholder="Ex. Sala de reuniões"><button id="savePing">Salvar</button></div></div>
+<details><summary>Como interpretar o teste</summary><p>O valor principal é a mediana do tempo de ida e volta até o roteador. A variação é a diferença média entre respostas consecutivas. Os espaços no gráfico indicam envios sem resposta.</p><p>Faça uma medição perto do roteador para servir de referência. Repita nos outros ambientes. Uma resposta mais lenta também pode ocorrer quando o roteador está ocupado.</p></details>
+</section>
+<section id="panel-sinal" hidden aria-labelledby="titleRadio">
+<div class="intro"><h1 id="titleRadio">Potência do sinal</h1><p>Compare o sinal recebido de cada ponto de acesso.</p></div>
+<div class="card import"><span class="eyebrow">LEITURA EM dBm</span><h2>Varredura do AirPort</h2><p>Importe o CSV do Utilitário AirPort da Apple. As leituras ficam neste iPhone.</p>
+<div class="importActions"><button id="pick" class="primaryButton">Abrir arquivo CSV</button><button class="secondaryButton" id="pasteToggle" aria-expanded="false">Colar dados</button></div><input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+<div id="pasteGroup" hidden><label for="csvText">Dados copiados do AirPort</label><textarea id="csvText" rows="4" placeholder="SSID, BSS, RSSI, Channel, time"></textarea><button id="parse" class="secondaryButton">Ler varredura</button></div>
+<p role="status" class="hint" id="importMsg"></p></div>
+<div id="scan" hidden><label for="ap">Ponto de acesso</label><select id="ap"></select>
+<div class="readout radio"><div class="readingTop"><span class="eyebrow">SINAL MEDIANO</span><span id="chan" class="sample"></span></div><div class="primary"><strong id="dbm">—</strong> <span>dBm</span></div><p id="quality" class="interpret"></p><div class="meter"><i id="powerbar"></i></div><div class="axis"><span>−100 dBm</span><span>−30 dBm</span></div></div>
+<p class="hint" id="scanRange"></p><div class="saveBox"><label for="rfName">Nome do ambiente</label><div class="inputRow"><input id="rfName" maxlength="60" placeholder="Ex. Escritório"><button id="saveRf">Salvar</button></div></div></div>
+<details><summary>Como obter a leitura em dBm</summary><ol><li>Instale o Utilitário AirPort da Apple. Nos Ajustes do iPhone, abra Apps › Utilitário AirPort e ative o Scanner Wi-Fi.</li><li>Abra o AirPort, toque em Busca Wi-Fi e faça uma varredura no ambiente.</li><li>Encerre a busca. No menu de compartilhamento, copie os dados ou salve o CSV. Volte aqui para importar.</li></ol><p>Quanto mais próximo de zero, mais forte o sinal. Por exemplo, −52 dBm indica sinal mais forte que −74 dBm. Em redes mesh, observe também o identificador do ponto de acesso (BSSID).</p></details>
+</section>
+<section id="panel-radar" hidden aria-labelledby="radarTitle">
+<div class="intro"><h1 id="radarTitle">Radar Wi-Fi</h1><p>Escolha um centro e uma referência para a frente. Meça a dois passos do centro em cada direção, mantendo o iPhone na mesma orientação.</p></div>
+<div class="card radarCard">
+<div class="readingTop"><span class="eyebrow">DIREÇÃO DO SINAL MAIS FORTE</span><span class="sample" id="rCount"></span></div>
+<div id="targetBox" hidden><label for="target">Ponto de acesso</label><select id="target"></select><p class="hint" id="targetId"></p></div>
+<div class="scope">
+<svg viewBox="0 0 300 300" aria-hidden="true">
+<defs><radialGradient id="sector"><stop stop-color="#bcf675" stop-opacity=".14"/><stop offset="1" stop-color="#bcf675" stop-opacity=".45"/></radialGradient></defs>
+<g fill="none" stroke="#41605b"><circle cx="150" cy="150" r="103"/><circle cx="150" cy="150" r="72"/><circle cx="150" cy="150" r="38"/><path stroke-dasharray="3 5" d="M47 150H253M150 47V253M77 77L223 223M77 223L223 77"/></g>
+<g id="arrow" visibility="hidden"><path d="M150 150L98 61A103 103 0 0 1 202 61Z" fill="url(#sector)"/><path d="M150 150V69M141 80L150 65L159 80" fill="none" stroke="#bcf675" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="150" cy="150" r="7" fill="#bcf675" stroke="#182225" stroke-width="3"/>
+</svg>
+<div id="directions"></div>
+</div>
+<h2 id="rResult" role="status"></h2><p id="rDetail"></p>
+</div>
+<div class="card capture">
+<h2 id="captureTitle"></h2>
+<p id="captureHelp">Faça uma nova busca no Utilitário AirPort neste ponto. Copie o resultado ou abra o CSV.</p>
+<div class="importActions"><button class="primaryButton" id="rOpen">Abrir CSV</button><button class="secondaryButton" id="rPaste">Colar dados</button></div>
+<input id="rFile" type="file" accept=".csv,.txt,text/plain,text/csv" hidden>
+<div id="rEditor" hidden><textarea id="rText" aria-label="Dados do AirPort" rows="3" placeholder="Cole a varredura aqui"></textarea><button class="primaryButton" id="rCommit">Registrar ponto</button></div>
+<p class="hint" id="rFeedback" role="status"></p>
+</div>
+<details><summary>Como localizar a origem provável</summary><p>Marque mentalmente o centro e defina a frente, por exemplo, uma janela. Faça quatro buscas separadas de 15 a 20 segundos, sempre à mesma distância do centro e à mesma altura. Toque em cada posição no radar para escolher onde registrar a leitura.</p><p>Para ativar a busca, abra Ajustes › Apps › Utilitário AirPort e habilite o scanner Wi-Fi. No AirPort, encerre cada busca e use Compartilhar › Copiar. Volte ao Radar e toque em Colar dados.</p><p>Comparamos as medianas em dBm do mesmo ponto de acesso (BSSID) em lados opostos. Diferenças pequenas ou muito variáveis deixam a direção inconclusiva. O leque representa uma direção aproximada, sem escala de distância. Paredes e reflexos podem alterar a indicação.</p><p>Volte ao centro, avance na direção indicada e repita a comparação com um novo centro. Confira se o sinal aumenta. A orientação da tela é fixa em relação à frente escolhida.</p></details>
+<button class="secondaryButton" id="rClear">Reiniciar radar</button>
+</section>
+<section id="panel-historico" hidden aria-labelledby="titleLog"><div class="intro"><h1 id="titleLog">Ambientes</h1><p>Medições salvas neste iPhone.</p></div><div id="empty" class="card empty"><h2>Nenhuma medição salva</h2><p>Faça um teste ou importe uma leitura. Depois, dê um nome ao ambiente para compará-lo aqui.</p></div><div id="records"></div></section>
+</main>
+</div><nav aria-label="Navegação principal"><button data-tab="medir" aria-current="page"><span aria-hidden="true">⌁</span>Medir</button><button data-tab="sinal"><span class="bars" aria-hidden="true">▂▅▇</span>Sinal</button><button data-tab="radar"><span aria-hidden="true">◎</span>Radar</button><button data-tab="historico"><span aria-hidden="true">≡</span>Ambientes</button></nav>
+<div role="status" id="toast"></div>
+</body></html>
