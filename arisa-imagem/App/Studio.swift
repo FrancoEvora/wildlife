@@ -4,11 +4,16 @@ import Photos
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Engine: String, CaseIterable, Identifiable {
+enum StudioMode: String, CaseIterable, Identifiable {
     case people = "Pessoas"
     case free = "Livre"
     case landscape = "Paisagens"
     var id: Self { self }
+}
+
+enum PhotoModel: String, CaseIterable {
+    case realistic = "Realistic Vision 5.1"
+    case zTurbo = "Z-Image-Turbo"
 }
 
 enum FreeStyle: String, CaseIterable {
@@ -35,11 +40,12 @@ struct Artwork {
 
 @MainActor
 final class Studio: ObservableObject {
-    @Published var engine: Engine = .people
+    @Published var engine: StudioMode = .people
     @Published var people = PeopleBrief()
     @Published var scene: Landscape = .lake
     @Published var light: Daylight = .evening
     @Published var prompt = ""
+    @Published var photoModel = PhotoModel.realistic
     @Published var refineFaces = true
     @Published var freeStyle = FreeStyle.photograph
     @Published var steps = 30
@@ -54,13 +60,20 @@ final class Studio: ObservableObject {
         case .landscape: return false
         }
     }
-    var ready: URL? { wantsPhotograph ? photoURL : (baseURL ?? photoURL) }
+    var usesZ: Bool { wantsPhotograph && photoModel == .zTurbo }
+    @Published private(set) var zURL: URL?
+    private var zPackage: ZPhoto?
+    var ready: URL? {
+        if usesZ { return zURL }
+        return wantsPhotograph ? photoURL : (baseURL ?? photoURL)
+    }
     var modelName: String {
         if engine == .landscape { return "Horizonte" }
+        if usesZ { return PhotoModel.zTurbo.rawValue }
         return wantsPhotograph || (ready != nil && ready == photoURL) ? "Realistic Vision 5.1" : "Stable Diffusion 1.5"
     }
     var downloadPackage: ModelPackage? { wantsPhotograph ? package?.photoPackage : package }
-    var downloaded: Int64 { downloadPackage?.downloaded ?? 0 }
+    var downloaded: Int64 { usesZ ? (zPackage?.downloaded ?? 0) : (downloadPackage?.downloaded ?? 0) }
     @Published private(set) var artwork: Artwork?
     @Published private(set) var busy = false
     @Published private(set) var saving = false
@@ -79,6 +92,9 @@ final class Studio: ObservableObject {
             self.package = package
             photoURL = package.photoPackage.ready
             baseURL = package.ready
+            let z = try ZPhoto(parent: package.directory)
+            zPackage = z
+            zURL = z.ready ? z.directory : nil
         } catch { message = error.localizedDescription }
     }
 
@@ -142,6 +158,8 @@ final class Studio: ObservableObject {
 
     func install(from file: URL? = nil) {
         guard !busy, let package = downloadPackage else { return }
+        let z = usesZ ? zPackage : nil
+        if usesZ && (z == nil || file != nil) { message = "O pacote do Z-Image está indisponível."; return }
         let id = start("Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -149,6 +167,15 @@ final class Studio: ObservableObject {
                 Task { @MainActor in self.update(label, amount, id) }
             }
             do {
+                if let z {
+                    try await z.install(progress: progress)
+                    try Task.checkCancellation()
+                    await MainActor.run {
+                        self.zURL = z.directory
+                        self.finish(id)
+                    }
+                    return
+                }
                 let url: URL
                 if let file { url = try await package.importFile(file, progress: progress) }
                 else { url = try await package.download(progress: progress) }
@@ -217,7 +244,8 @@ final class Studio: ObservableObject {
         let modelFolder = ready
         let photographic = wantsPhotograph
         let usedModel = modelName
-        let refine = refineFaces && photographic
+        let advanced = usesZ ? zPackage : nil
+        let refine = refineFaces && photographic && advanced == nil
         let id = start(engine == .landscape ? "Gerando a paisagem" : "Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -228,7 +256,14 @@ final class Studio: ObservableObject {
                 var usedSeed = seed
                 var note: String?
                 func english(_ s: String) -> String { values[s] ?? PromptLanguage.readyEnglish(s) ?? s }
-                func renderDiffusion(_ prompt: String, steps: Int, singlePerson: Bool) throws -> CGImage {
+                func renderDiffusion(_ prompt: String, steps: Int, singlePerson: Bool) async throws -> CGImage {
+                    if let advanced {
+                        return try await advanced.render(prompt: prompt, seed: seed) { step, total in
+                            Task { @MainActor in
+                                self.update("Z-Image · passo \(step) de \(total)", Double(step) / Double(max(1, total)), id)
+                            }
+                        }
+                    }
                     guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração de imagens.") }
                     let full = Composition.fullLength(prompt)
                     let checkAnatomy = photographic && singlePerson
@@ -267,10 +302,10 @@ final class Studio: ObservableObject {
                     brief.action = english(brief.action)
                     if brief.setting == .custom { brief.customSetting = english(brief.customSetting) }
                     let solo = [.woman, .man, .person].contains(brief.cast) && brief.setting == .studio && !brief.usesCustomText
-                    image = try renderDiffusion(brief.prompt, steps: steps, singlePerson: solo)
+                    image = try await renderDiffusion(brief.prompt, steps: steps, singlePerson: solo)
                 case .diffusion(let prompt, let steps, _):
                     let text = english(prompt)
-                    image = try renderDiffusion(text, steps: steps, singlePerson: Composition.simpleSolo(text))
+                    image = try await renderDiffusion(text, steps: steps, singlePerson: Composition.simpleSolo(text))
                     title = prompt
                 }
                 try Task.checkCancellation()

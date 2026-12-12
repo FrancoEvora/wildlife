@@ -7,6 +7,10 @@ private let accent = Color(red: 0.55, green: 0.24, blue: 0.16)
 
 @main
 struct ArisaImagemApp: App {
+    init() {
+        setenv("GGML_METAL_TENSOR_DISABLE", "1", 1)
+        setenv("GGML_METAL_FUSION_DISABLE", "1", 1)
+    }
     var body: some Scene { WindowGroup { StudioView() } }
 }
 
@@ -30,6 +34,15 @@ struct StudioView: View {
                 case .landscape:
                     landscapeControls
                 }
+                if studio.wantsPhotograph {
+                    Picker("Modelo fotográfico", selection: $studio.photoModel) {
+                        ForEach(PhotoModel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.menu).disabled(studio.busy)
+                    if studio.usesZ {
+                        Text("Experimental · 9 passos. Fotos de corpo inteiro usam o formato vertical de 512 × 768.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
                 if studio.engine == .people && studio.ready != nil {
                     Text(studio.modelName).font(.footnote).foregroundStyle(.secondary)
@@ -41,7 +54,7 @@ struct StudioView: View {
                                 .textFieldStyle(.roundedBorder).keyboardType(.numberPad).focused($editing)
                             Text("Repita a semente e os ajustes para recriar a composição.")
                                 .font(.footnote).foregroundStyle(.secondary)
-                            if studio.engine != .landscape {
+                            if studio.engine != .landscape && !studio.usesZ {
                                 if studio.wantsPhotograph { Toggle("Refinar rostos pequenos", isOn: $studio.refineFaces) }
                                 Picker("Passos", selection: $studio.steps) {
                                     ForEach([12, 20, 30], id: \.self) { Text("\($0) passos").tag($0) }
@@ -64,7 +77,7 @@ struct StudioView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             Picker("Gerador", selection: $studio.engine) {
-                    ForEach(Engine.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(StudioMode.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).disabled(studio.busy)
                 .padding(.horizontal, 22).padding(.vertical, 6).background(paper)
         }
@@ -113,7 +126,7 @@ struct StudioView: View {
             Picker("Estilo", selection: $studio.freeStyle) {
                 ForEach(FreeStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).disabled(studio.busy)
-            Text(studio.modelName + " · 512 × 512")
+            Text(studio.modelName + (studio.usesZ ? "" : " · 512 × 512"))
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Descreva a cena…", text: $studio.prompt, axis: .vertical)
                 .lineLimit(3...8).padding(14)
@@ -132,7 +145,7 @@ struct StudioView: View {
     private var installation: some View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
-            Text(studio.wantsPhotograph ? "Realistic Vision 5.1 · 917 MB. Baixe uma vez para gerar fotos no iPhone." :
+            Text(studio.usesZ ? "Z-Image-Turbo · 7 GB. Baixe por Wi-Fi. A geração acontece no iPhone." : studio.wantsPhotograph ? "Realistic Vision 5.1 · 917 MB. Baixe uma vez para gerar fotos no iPhone." :
                     "Stable Diffusion 1.5 · 1,57 GB. Reserve 4 GB durante a instalação.")
                 .font(.subheadline)
             Button {
@@ -141,8 +154,9 @@ struct StudioView: View {
             } label: {
                 Label(studio.downloaded > 0 ? "Retomar download" : (studio.wantsPhotograph ? "Baixar modelo fotográfico" : "Baixar modelo"), systemImage: "arrow.down.circle")
             }.buttonStyle(StudioButton())
-            Button("Importar o ZIP oficial de Arquivos") { filePicker = true }
-                .font(.subheadline)
+            if !studio.usesZ {
+                Button("Importar o ZIP oficial de Arquivos") { filePicker = true }.font(.subheadline)
+            }
         }
     }
 
@@ -173,7 +187,7 @@ struct StudioView: View {
                     Label("Salvar em Fotos", systemImage: "square.and.arrow.down")
                 }.disabled(studio.saving)
                 Spacer()
-                if art.recipe == studio.recipe {
+                if art.recipe == studio.recipe && art.modelName == studio.modelName {
                     Button("Nova variação") { studio.generate(newVariation: true) }
                         .disabled(!studio.canGenerate)
                 }

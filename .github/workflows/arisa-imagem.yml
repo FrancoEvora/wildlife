@@ -23,8 +23,8 @@ jobs:
       - name: Entregar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Arisa-Imagem-1.5.1
-          path: arisa-imagem/output/Arisa-Imagem-1.5.1.ipa
+          name: Arisa-Imagem-1.6
+          path: arisa-imagem/output/Arisa-Imagem-1.6.ipa
           if-no-files-found: error
       - name: Conferir retrato em primeiro plano
         run: bash arisa-imagem/Validation/test-ios.sh portrait
@@ -42,4 +42,23 @@ jobs:
         with:
           name: Arisa-validacao
           path: arisa-imagem/output/validation-suite
+          if-no-files-found: ignore
+  fotografia:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar modelo e compilar para simulador
+        working-directory: arisa-imagem
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          bash Validation/prepare-z.sh
+          xcodegen generate
+      - name: Gerar fotografia de corpo inteiro
+        run: bash arisa-imagem/Validation/test-ios.sh z
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Arisa-ZImage
+          path: arisa-imagem/output/validation-z
           if-no-files-found: ignore

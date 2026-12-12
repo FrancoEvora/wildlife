@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+bash Validation/prepare-z.sh
 xcodegen generate
 build_dir="$PWD/.ios-build"
 xcodebuild -project ArisaImagem.xcodeproj -scheme ArisaImagem -configuration Release \
@@ -16,11 +17,13 @@ lipo "$app/ArisaImagem" -verify_arch arm64
 test -f "$app/Horizonte.mlmodelc/coremldata.bin"
 notices="$out/Payload/ArisaImagem.app/Acknowledgements"
 mkdir -p "$notices"
+test -s "$app/ZWeights.json"
+cp .vendor/Mirage/LICENSE "$notices/Mirage-LICENSE.txt"
 for checkout in "$build_dir"/SourcePackages/checkouts/*; do
     for notice in "$checkout"/LICENSE "$checkout"/LICENSE.* "$checkout"/NOTICE "$checkout"/NOTICE.*; do
         if [[ -f "$notice" ]]; then cp "$notice" "$notices/$(basename "$checkout")-$(basename "$notice").txt"; fi
     done
 done
-(cd "$out" && ditto -c -k --norsrc --keepParent Payload Arisa-Imagem-1.5.1.ipa)
-unzip -tq "$out/Arisa-Imagem-1.5.1.ipa"
-shasum -a 256 "$out/Arisa-Imagem-1.5.1.ipa"
+(cd "$out" && ditto -c -k --norsrc --keepParent Payload Arisa-Imagem-1.6.ipa)
+unzip -tq "$out/Arisa-Imagem-1.6.ipa"
+shasum -a 256 "$out/Arisa-Imagem-1.6.ipa"

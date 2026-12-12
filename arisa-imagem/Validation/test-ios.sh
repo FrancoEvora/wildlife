@@ -4,8 +4,9 @@ cd "$(dirname "$0")/.."
 group="${1:-all}"
 test_filter=()
 case "$group" in
+    z) test_filter+=("-only-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage") ;;
     portrait) test_filter+=("-only-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
-    suite) test_filter+=("-skip-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
+    suite) test_filter+=("-skip-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage" "-skip-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;
     all) ;;
     *) exit 2 ;;
 esac
@@ -29,7 +30,7 @@ set -e
 mkdir -p "$output"
 app_data="$(xcrun simctl get_app_container "$device" br.com.arisa.imagem data || true)"
 if [[ -n "$app_data" && -d "$app_data/Documents/ArisaValidacao" ]]; then
-    cp "$app_data/Documents/ArisaValidacao/"*.png "$output"/
+    find "$app_data/Documents/ArisaValidacao" -name '*.png' -exec cp {} "$output/" \;
 fi
 if [[ -d "$bundle" ]]; then
     xcrun xcresulttool get test-results summary --path "$bundle" --compact > "$output"/results.json

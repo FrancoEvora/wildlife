@@ -157,6 +157,32 @@ final class StudioTests: XCTestCase {
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
     }
 
+    @MainActor
+    func testZPhotoBodyFromInstallToImage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = ModelPackage(directory: folder)
+        let studio = Studio(packageOverride: package)
+        studio.engine = .free
+        studio.photoModel = .zTurbo
+        studio.prompt = "A full-length photograph of a woman standing upright in a black dress, both feet on the studio floor, grey background"
+        studio.seedInput = "1714432173"
+        XCTAssertNil(studio.ready)
+        studio.install()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        _ = try XCTUnwrap(studio.ready, studio.message ?? "Installation failed")
+        let offline = Studio(packageOverride: package)
+        offline.photoModel = .zTurbo
+        XCTAssertEqual(offline.ready, studio.ready)
+        studio.generate()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        let art = try XCTUnwrap(studio.artwork, studio.message ?? "")
+        XCTAssertEqual(art.modelName, "Z-Image-Turbo")
+        XCTAssertEqual(art.image.width, 512)
+        XCTAssertEqual(art.image.height, 768)
+        try record(art.image, title: "ZImage-Vestido-Preto")
+    }
+
     func testClosePortraitKeepsOriginalGlasses() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
