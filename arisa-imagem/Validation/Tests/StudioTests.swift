@@ -165,12 +165,15 @@ final class StudioTests: XCTestCase {
         let studio = Studio(packageOverride: package)
         studio.engine = .free
         studio.photoModel = .zTurbo
-        studio.prompt = "A full-length photograph of a woman standing upright in a black dress, both feet on the studio floor, grey background"
+        studio.prompt = "Uma mulher de vestido preto. Corpo inteiro. Em pé."
         studio.seedInput = "1714432173"
         XCTAssertNil(studio.ready)
         studio.install()
         while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
         _ = try XCTUnwrap(studio.ready, studio.message ?? "Installation failed")
+        studio.installVisual()
+        while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
+        XCTAssertTrue(studio.visualReady, studio.message ?? "")
         let offline = Studio(packageOverride: package)
         offline.photoModel = .zTurbo
         XCTAssertEqual(offline.ready, studio.ready)
@@ -181,6 +184,13 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(art.image.width, 512)
         XCTAssertEqual(art.image.height, 768)
         try record(art.image, title: "ZImage-Vestido-Preto")
+        XCTAssertTrue(art.generationPrompt?.contains("black dress, full body, standing upright") == true)
+        print("ZImage: tempo \(art.elapsed), nota \(art.note ?? "sem ressalvas")")
+        // Models can miss a request. Require either positive checks or an explicit warning.
+        let frame = FramingCheck.inspect(art.image)
+        if !frame.passed { XCTAssertTrue(art.note?.contains("corpo inteiro") == true) }
+        if !frame.standing { XCTAssertTrue(art.note?.contains("posição em pé") == true) }
+
     }
 
     func testClosePortraitKeepsOriginalGlasses() async throws {
@@ -237,6 +247,10 @@ final class StudioTests: XCTestCase {
         XCTAssertNil(PromptLanguage.readyEnglish("Uma mulher de vestido preto conversando em uma estação de trem"))
         XCTAssertEqual(PromptLanguage.readyEnglish("a black dress under neon lights"), "a black dress under neon lights")
         XCTAssertFalse(Composition.fullLength("close-up portrait"))
+        XCTAssertEqual(PromptLanguage.readyEnglish("Uma mulher de vestido preto. Corpo inteiro. Em pé."), "a woman wearing a black dress, full body, standing upright")
+        XCTAssertFalse(Composition.standing("a seated woman"))
+        XCTAssertFalse(Composition.instruction("a woman wearing a black dress, full body", photographic: true).contains("studio"))
+        XCTAssertTrue(Composition.standing("a person standing upright on the beach"))
     }
 
     func testBriefSupportsCustomPeopleAndEnvironments() {

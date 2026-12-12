@@ -16,6 +16,12 @@ enum PromptLanguage {
             if ["nu", "nua"].contains(bare[1]) { return "a nude " + subject }
             if ["adulto", "adulta"].contains(bare[1]) { return "an adult " + subject }
         }
+        let pose = normalized.trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        if pose == "em pe" { return "standing upright" }
+        if let suffix = pose.range(of: #"[.,; ]+em pe$"#, options: .regularExpression) {
+            let preceding = String(pose[..<suffix.lowerBound])
+            if let english = fashionEnglish(preceding) { return english + ", standing upright" }
+        }
         if let compact = fashionEnglish(normalized) { return compact }
         let ptWords = #"\b(uma|mulher|homem|vestido|corpo inteiro|usando|vestindo|com|numa|dois|duas|praia|cabelo|sentada|rua|camisa|preto|roupa|corpo|floresta|noite|pessoas|pessoa|fotografia|montanha|trilha)\b"#
         if normalized.range(of: ptWords, options: .regularExpression) != nil ||
@@ -45,6 +51,11 @@ enum PromptLanguage {
 }
 
 enum Composition {
+    static func standing(_ text: String) -> Bool {
+        let normalized = text.lowercased()
+        if normalized.range(of: #"\b(not standing|instead of standing|sitting|seated|kneeling|lying down)\b"#, options: .regularExpression) != nil { return false }
+        return normalized.range(of: #"\bstanding( upright)?\b"#, options: .regularExpression) != nil
+    }
     static func fullLength(_ text: String) -> Bool {
         text.range(of: #"\b(full[- ]body|full[- ]length|head[- ]to[- ]toe|head to foot|whole body|entire body)\b"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
@@ -58,10 +69,6 @@ enum Composition {
     static func instruction(_ text: String, photographic: Bool = false) -> String {
         guard fullLength(text) else {
             return photographic ? "Contemporary photograph of " + text + ", optical detail, realistic textures, natural proportions" : text
-        }
-        if photographic, text.range(of: #"^a (woman|man|person) wearing a [a-z]+ (dress|shirt|blouse|coat|suit|jacket), full body$"#, options: .regularExpression) != nil {
-            let outfit = text.replacingOccurrences(of: ", full body", with: "")
-            return "Contemporary fashion catalog photograph of " + outfit + ", full length standing model, entire outfit and shoes in frame, camera several meters away, floor visible below the shoes, neutral studio backdrop, natural skin detail"
         }
         return (photographic ? "Contemporary full-length photograph, " : "Wide full-length shot, ") + text + ", entire figure within the frame, space above the head, both feet visible with floor below the feet"
     }

@@ -8,6 +8,10 @@ private let accent = Color(red: 0.55, green: 0.24, blue: 0.16)
 @main
 struct ArisaImagemApp: App {
     init() {
+        #if targetEnvironment(simulator)
+        // The virtual GPU lacks the SIMD reductions used by the quantized sampler.
+        setenv("GGML_METAL_DEVICES", "0", 1)
+        #endif
         setenv("GGML_METAL_TENSOR_DISABLE", "1", 1)
         setenv("GGML_METAL_FUSION_DISABLE", "1", 1)
     }
@@ -41,6 +45,14 @@ struct StudioView: View {
                     if studio.usesZ {
                         Text("Experimental · 9 passos. Fotos de corpo inteiro usam o formato vertical de 512 × 768.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if studio.wantsPhotograph && studio.ready != nil {
+                    if studio.visualReady {
+                        Toggle("Conferir a imagem com a descrição", isOn: $studio.checkDescription)
+                            .disabled(studio.busy)
+                    } else if !studio.busy {
+                        Button("Ativar conferência visual · 305 MB") { studio.installVisual() }
                     }
                 }
                 if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
@@ -179,6 +191,11 @@ struct StudioView: View {
                 .accessibilityHidden(false).accessibilityLabel("Imagem gerada: " + art.title)
                 .accessibilityIdentifier("resultImage")
             Text(art.title).font(.system(.headline, design: .serif)).lineLimit(3)
+            if let text = art.generationPrompt {
+                DisclosureGroup("Texto usado na geração") {
+                    Text(text).font(.footnote).textSelection(.enabled)
+                }
+            }
             if let note = art.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
             Text(art.details + "  ·  " + String(format: "%.1f s", art.elapsed))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)

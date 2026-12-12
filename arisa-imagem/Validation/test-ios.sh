@@ -38,4 +38,10 @@ if [[ -d "$bundle" ]]; then
         xcrun xcresulttool export attachments --path "$bundle" --output-path "$output"/attachments
     fi
 fi
+if [[ "$test_status" != 0 && -d "$bundle" ]]; then
+    xcrun xcresulttool export diagnostics --path "$bundle" --output-path "$RUNNER_TEMP/arisa-diagnostics-$group" || true
+    if [[ -d "$RUNNER_TEMP/arisa-diagnostics-$group" ]]; then
+        find "$RUNNER_TEMP/arisa-diagnostics-$group" -name 'ArisaImagem*.ips' -exec cp {} "$output/" \;
+    fi
+fi
 exit "$test_status"

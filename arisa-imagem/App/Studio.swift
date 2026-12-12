@@ -32,6 +32,7 @@ struct Artwork {
     let image: CGImage
     let title: String
     let modelName: String
+    let generationPrompt: String?
     let seed: UInt32
     let note: String?
     let elapsed: TimeInterval
@@ -62,6 +63,9 @@ final class Studio: ObservableObject {
     }
     var usesZ: Bool { wantsPhotograph && photoModel == .zTurbo }
     @Published private(set) var zURL: URL?
+    @Published private(set) var visualReady = false
+    @Published var checkDescription = true
+    private var visualStore: VisualStore?
     private var zPackage: ZPhoto?
     var ready: URL? {
         if usesZ { return zURL }
@@ -93,6 +97,9 @@ final class Studio: ObservableObject {
             photoURL = package.photoPackage.ready
             baseURL = package.ready
             let z = try ZPhoto(parent: package.directory)
+            let visual = try VisualStore(parent: package.directory)
+            visualStore = visual
+            visualReady = visual.ready
             zPackage = z
             zURL = z.ready ? z.directory : nil
         } catch { message = error.localizedDescription }
@@ -154,6 +161,23 @@ final class Studio: ObservableObject {
         phase = "Interrompendo…"
         fraction = nil
         operation?.cancel()
+    }
+
+    func installVisual() {
+        guard !busy, let store = visualStore else { return }
+        let id = start("Instalando a conferência visual")
+        operation = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            do {
+                try await store.install { label, fraction in
+                    Task { @MainActor in self.update(label, fraction, id) }
+                }
+                await MainActor.run {
+                    self.visualReady = store.ready
+                    self.finish(id)
+                }
+            } catch { await self.finish(id, error: error) }
+        }
     }
 
     func install(from file: URL? = nil) {
@@ -245,6 +269,7 @@ final class Studio: ObservableObject {
         let photographic = wantsPhotograph
         let usedModel = modelName
         let advanced = usesZ ? zPackage : nil
+        let visual = photographic && checkDescription && visualReady ? visualStore : nil
         let refine = refineFaces && photographic && advanced == nil
         let id = start(engine == .landscape ? "Gerando a paisagem" : "Preparando o modelo")
         operation = Task.detached(priority: .userInitiated) { [weak self] in
@@ -255,37 +280,49 @@ final class Studio: ObservableObject {
                 let title: String
                 var usedSeed = seed
                 var note: String?
+                var generationPrompt: String?
                 func english(_ s: String) -> String { values[s] ?? PromptLanguage.readyEnglish(s) ?? s }
                 func renderDiffusion(_ prompt: String, steps: Int, singlePerson: Bool) async throws -> CGImage {
-                    if let advanced {
-                        return try await advanced.render(prompt: prompt, seed: seed) { step, total in
-                            Task { @MainActor in
-                                self.update("Z-Image · passo \(step) de \(total)", Double(step) / Double(max(1, total)), id)
-                            }
-                        }
-                    }
-                    guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração de imagens.") }
+                    generationPrompt = advanced == nil ? Composition.instruction(prompt, photographic: photographic) : ZPhoto.instruction(prompt)
+                    guard let folder = modelFolder else { throw StudioError.message("Instale o modelo de geração.") }
                     let full = Composition.fullLength(prompt)
+                    let standing = full && Composition.standing(prompt)
                     let checkAnatomy = photographic && singlePerson
-                    let tries = full || checkAnatomy ? 2 : 1
-                    var best: (image: CGImage, score: Int, seed: UInt32, note: String?)?
+                    let matcher = try visual.map { try VisualMatch(store: $0, prompt: prompt) }
+                    let tries = full || checkAnatomy || matcher != nil ? 2 : 1
+                    var best: (image: CGImage, issues: Int, rank: Double, seed: UInt32, note: String?)?
                     for attempt in 0..<tries {
                         try Task.checkCancellation()
                         let candidateSeed = seed &+ UInt32(attempt)
-                        let image = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed,
-                                                                 resources: folder, photographic: photographic) { step, total in
+                        let onStep: @Sendable (Int, Int) -> Void = { step, total in
                             Task { @MainActor in
-                                self.update("Composição \(attempt + 1) · passo \(step) de \(total)", Double(step) / Double(total), id)
+                                self.update("Composição \(attempt + 1) de \(tries) · passo \(step) de \(total)", Double(step) / Double(max(1, total)), id)
                             }
                         }
-                        if tries == 1 { return image }
-                        let framing = full ? FramingCheck.inspect(image).score : 3
-                        let duplicates = checkAnatomy ? FramingCheck.extraFeatures(in: image) : 0
-                        if framing == 3 && duplicates == 0 { usedSeed = candidateSeed; return image }
-                        let score = framing - 4 * duplicates
-                        let problem = duplicates > 0 ? "O detector encontrou rostos ou mãos adicionais na cena." :
-                            "O detector não confirmou o corpo inteiro nas duas composições."
-                        if best == nil || score > best!.score { best = (image, score, candidateSeed, problem) }
+                        let candidate: CGImage
+                        if let advanced {
+                            candidate = try await advanced.render(prompt: prompt, seed: candidateSeed, progress: onStep)
+                        } else {
+                            candidate = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed,
+                                resources: folder, photographic: photographic, onStep: onStep)
+                        }
+                        try Task.checkCancellation()
+                        if tries == 1 { return candidate }
+                        await self.update("Conferindo a imagem", nil, id)
+                        let frame = full ? FramingCheck.inspect(candidate) : nil
+                        let extra = checkAnatomy ? FramingCheck.extraFeatures(in: candidate) : 0
+                        let match = try matcher?.compare(candidate)
+                        var issues = [String]()
+                        if frame?.passed == false { issues.append("corpo inteiro") }
+                        if standing && frame?.standing != true { issues.append("posição em pé") }
+                        if extra > 0 { issues.append("anatomia de uma única pessoa") }
+                        if let label = match?.mismatch { issues.append(label) }
+                        let warning = issues.isEmpty ? nil : "A conferir: " + issues.joined(separator: ", ") + "."
+                        let rank = Double(frame?.score ?? 3) * 0.05 + (match?.score ?? 0)
+                        if best == nil || issues.count < best!.issues || (issues.count == best!.issues && rank > best!.rank) {
+                            best = (candidate, issues.count, rank, candidateSeed, warning)
+                        }
+                        if issues.isEmpty && (matcher == nil || match?.hasAlternatives == true) { break }
                     }
                     guard let best else { throw StudioError.message("Falha na composição.") }
                     usedSeed = best.seed
@@ -329,7 +366,7 @@ final class Studio: ObservableObject {
                     note = [note, detailNote].compactMap { $0 }.joined(separator: " ")
                     if note?.isEmpty == true { note = nil }
                 }
-                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, modelName: usedModel, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
+                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, modelName: usedModel, generationPrompt: generationPrompt, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

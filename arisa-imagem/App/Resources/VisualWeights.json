@@ -1,0 +1,45 @@
+{
+  "revision": "72c1bab1d3b8b01cf00590efed71110649b1be50",
+  "files": [
+    {
+      "name": "CLIPImage.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "size": 136412,
+      "sha": "73f1b6670acaa96243133da6951052115e1d399038e5cc2f3d09990f7c9ea7e7"
+    },
+    {
+      "name": "CLIPImage.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "size": 175712384,
+      "sha": "e8b36731015c664e29d069142aa840f8ae11e8c6d70310afa902a53f00954734"
+    },
+    {
+      "name": "CLIPImage.mlpackage/Manifest.json",
+      "size": 617,
+      "sha": "fdabe93e235ef63508e922d45f3499fe7f8aef6751bddf93390c2c66e714c2d6"
+    },
+    {
+      "name": "CLIPText.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "size": 171503,
+      "sha": "65511e2ea3581d6948b8dc71c6057e63c4d2d9d62fd044b0baa150677e1b39ee"
+    },
+    {
+      "name": "CLIPText.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "size": 126878848,
+      "sha": "a95200a8fdfb3e4fb23b46c6ad089c3f0d46236ecd891057141c8ec564d8273d"
+    },
+    {
+      "name": "CLIPText.mlpackage/Manifest.json",
+      "size": 617,
+      "sha": "8f7b388dfc8a06e5635664fa09666e6953e5e3d4183c1aafa1f2882e4d1e6157"
+    },
+    {
+      "name": "clip_tokenizer/merges.txt",
+      "size": 524619,
+      "sha": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+    },
+    {
+      "name": "clip_tokenizer/vocab.json",
+      "size": 961143,
+      "sha": "4d1d385ade0db505241c061fe982816cb578ab2d226bee67dd02e9bf3943929b"
+    }
+  ]
+}
