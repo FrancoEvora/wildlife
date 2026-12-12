@@ -56,4 +56,6 @@ jobs:
           name: Preview
           path: |
             opening.png
-            *.jpg
+            first.jpg
+            happy.jpg
+            sleep.jpg

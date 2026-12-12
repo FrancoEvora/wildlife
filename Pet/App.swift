@@ -109,7 +109,7 @@ final class Room:UIViewController, ARSessionDelegate {
         camera.camera?.zFar=30
         camera.camera?.fieldOfView=40
         camera.simdPosition=V(0,0.68,1.79)
-        camera.simdLook(at:V(0,0.24,0))
+        camera.simdLook(at:V(-0.042,0.24,0))
         display.pointOfView=camera
         let ambient=SCNLight()
         ambient.type = .ambient
@@ -242,7 +242,7 @@ final class Room:UIViewController, ARSessionDelegate {
         mode.frame=CGRect(x:(w-182)/2,y:bottom-141,width:182,height:48)
         info.frame=CGRect(x:margin,y:top+76,width:w-2*margin,height:46)
         reticle.frame=CGRect(x:w/2-21,y:h/2-21,width:42,height:42)
-        camera.camera?.fieldOfView = CGFloat(2*atan(0.335*h/(1.79*w))*180/CGFloat.pi)
+        camera.camera?.fieldOfView = CGFloat(2*atan(0.371*h/(1.79*w))*180/CGFloat.pi)
     }
     func gestures(_ v:UIView){
         let tap=UITapGestureRecognizer(target:self,action:#selector(tapped(_:)))
@@ -473,6 +473,10 @@ final class Room:UIViewController, ARSessionDelegate {
         lovingUntil=clock+2.5
         UIImpactFeedbackGenerator(style:.soft).impactOccurred()
         info.text="Ele fechou os olhinhos."
+        DispatchQueue.main.asyncAfter(deadline:.now()+2.7){[weak self] in
+            guard let self, self.clock >= self.lovingUntil, self.info.text=="Ele fechou os olhinhos." else{return}
+            self.info.text="Toque nele para fazer carinho."
+        }
         let point=active.projectPoint(pet.head.worldPosition)
         heart.layer.removeAllAnimations()
         heart.frame=CGRect(x:CGFloat(point.x)-19,y:CGFloat(point.y)-56,width:38,height:35)
@@ -575,15 +579,16 @@ final class Room:UIViewController, ARSessionDelegate {
                 turn=atan2(v.x,v.z)-0.56
             }
         }
-        if !inAR && abs(pet.root.simdPosition.x)>0.035 {
-            let aim=pet.root.simdPosition*0.65+V(0,0.24,0)
+        if !inAR {
+            let focus:V = pet.root.simdPosition*Float(0.8)
+            let aim:V = focus+V(-0.053,0.24,0)
             camera.simdLook(at:aim)
-        }else if !inAR {camera.simdLook(at:V(0,0.24,0))}
+        }
         pet.root.eulerAngles.y=turn
         let d=viewer-pet.root.simdPosition
         let yaw=atan2(d.x,d.z)-turn
         let look=max(-0.78,min(0.78,atan2(sin(yaw),cos(yaw))))
-        let pitch=max(-0.14,min(0.64,atan2(d.y-0.38,hypot(d.x,d.z))))
+        let pitch=max(-0.14,min(0.44,atan2(d.y-0.38,hypot(d.x,d.z))))
         pet.pose(time:clock,dt:dt,walking:walking,sleeping:asleep,petting:clock<lovingUntil,
                  look:destination==nil ? look:0,pitch:destination==nil ? pitch:0)
         if carrying { ball.simdPosition=pet.mouth.simdWorldPosition }
