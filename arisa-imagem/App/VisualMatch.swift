@@ -35,7 +35,6 @@ struct VisualMatch {
     struct Result {
         let score: Double
         let mismatch: String?
-        let hasAlternatives: Bool
     }
     let store: VisualStore
     let vectors: [[Double]]
@@ -100,9 +99,9 @@ struct VisualMatch {
         let encoded = try Self.embedding(model, key: "image", value: value)
         let scores = vectors.map { vector in zip(vector, encoded).reduce(0.0) { $0 + $1.0 * $1.1 } }
         guard hasWardrobe, let rival = scores.dropFirst(2).max() else {
-            return Result(score: scores[0], mismatch: nil, hasAlternatives: false)
+            return Result(score: scores[0], mismatch: nil)
         }
         let margin = scores[1] - rival
-        return Result(score: scores[0] + margin, mismatch: margin < 0.005 ? "peça ou cor da roupa" : nil, hasAlternatives: true)
+        return Result(score: scores[0] + margin, mismatch: margin < 0.005 ? "peça ou cor da roupa" : nil)
     }
 }

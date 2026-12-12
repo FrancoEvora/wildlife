@@ -78,6 +78,7 @@ final class Studio: ObservableObject {
     }
     var downloadPackage: ModelPackage? { wantsPhotograph ? package?.photoPackage : package }
     var downloaded: Int64 { usesZ ? (zPackage?.downloaded ?? 0) : (downloadPackage?.downloaded ?? 0) }
+    @Published private(set) var showingPrevious = false
     @Published private(set) var artwork: Artwork?
     @Published private(set) var busy = false
     @Published private(set) var saving = false
@@ -222,6 +223,7 @@ final class Studio: ObservableObject {
             return
         }
         if newVariation, !input.isEmpty { seedInput = String(seed) }
+        showingPrevious = artwork != nil
         let selected = recipe
         let fields: [String]
         switch selected {
@@ -322,7 +324,7 @@ final class Studio: ObservableObject {
                         if best == nil || issues.count < best!.issues || (issues.count == best!.issues && rank > best!.rank) {
                             best = (candidate, issues.count, rank, candidateSeed, warning)
                         }
-                        if issues.isEmpty && (matcher == nil || match?.hasAlternatives == true) { break }
+                        if issues.isEmpty && matcher == nil { break }
                     }
                     guard let best else { throw StudioError.message("Falha na composição.") }
                     usedSeed = best.seed
@@ -373,6 +375,7 @@ final class Studio: ObservableObject {
                         return
                     }
                     self.artwork = result
+                    self.showingPrevious = false
                     self.finish(id)
                 }
             } catch { await self.finish(id, error: error) }

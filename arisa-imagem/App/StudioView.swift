@@ -186,6 +186,9 @@ struct StudioView: View {
 
     private func result(_ art: Artwork) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if studio.showingPrevious || art.recipe != studio.recipe || art.modelName != studio.modelName {
+                Text("Resultado anterior").font(.headline)
+            }
             Image(decorative: art.image, scale: 1)
                 .resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 4))
                 .accessibilityHidden(false).accessibilityLabel("Imagem gerada: " + art.title)
