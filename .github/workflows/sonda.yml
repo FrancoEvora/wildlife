@@ -23,7 +23,7 @@ jobs:
               target="$(uname -m)-apple-ios17.0-simulator"
               plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
             fi
-            xcrun --sdk "$sdk" clang -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" -target "$target" -fobjc-arc -fblocks -O2 -framework UIKit -framework Foundation -framework WebKit -framework Network Sonda/main.m -o "$app/Sonda"
+            xcrun --sdk "$sdk" clang -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" -target "$target" -fobjc-arc -fblocks -O2 -framework CoreGraphics -framework UIKit -framework Foundation -framework WebKit -framework Network Sonda/main.m -o "$app/Sonda"
             plutil -lint "$app/Info.plist"
             codesign --force --sign - "$app"
             codesign -vv --verify "$app"
