@@ -34,6 +34,7 @@ struct Artwork {
     let modelName: String
     let generationPrompt: String?
     let seed: UInt32
+    let reviewReason: String?
     let note: String?
     let elapsed: TimeInterval
     var details: String { "\(modelName)  ·  \(image.width) × \(image.height)  ·  Semente \(seed)" }
@@ -281,6 +282,7 @@ final class Studio: ObservableObject {
                 let image: CGImage
                 let title: String
                 var usedSeed = seed
+                var reviewReason: String?
                 var note: String?
                 var generationPrompt: String?
                 func english(_ s: String) -> String { values[s] ?? PromptLanguage.readyEnglish(s) ?? s }
@@ -319,7 +321,7 @@ final class Studio: ObservableObject {
                         if standing && frame?.standing != true { issues.append("posição em pé") }
                         if extra > 0 { issues.append("anatomia de uma única pessoa") }
                         if let label = match?.mismatch { issues.append(label) }
-                        let warning = issues.isEmpty ? nil : "A conferir: " + issues.joined(separator: ", ") + "."
+                        let warning = issues.isEmpty ? nil : issues.joined(separator: ", ")
                         let rank = Double(frame?.score ?? 3) * 0.05 + (match?.score ?? 0)
                         if best == nil || issues.count < best!.issues || (issues.count == best!.issues && rank > best!.rank) {
                             best = (candidate, issues.count, rank, candidateSeed, warning)
@@ -328,7 +330,7 @@ final class Studio: ObservableObject {
                     }
                     guard let best else { throw StudioError.message("Falha na composição.") }
                     usedSeed = best.seed
-                    note = best.note
+                    reviewReason = best.note
                     return best.image
                 }
                 switch selectedRecipe {
@@ -368,7 +370,7 @@ final class Studio: ObservableObject {
                     note = [note, detailNote].compactMap { $0 }.joined(separator: " ")
                     if note?.isEmpty == true { note = nil }
                 }
-                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, modelName: usedModel, generationPrompt: generationPrompt, seed: usedSeed, note: note, elapsed: Date().timeIntervalSince(began))
+                let result = Artwork(recipe: selectedRecipe, image: finalImage, title: title, modelName: usedModel, generationPrompt: generationPrompt, seed: usedSeed, reviewReason: reviewReason, note: note, elapsed: Date().timeIntervalSince(began))
                 await MainActor.run {
                     guard self.ticket == id, self.operation?.isCancelled == false else {
                         self.finish(id)

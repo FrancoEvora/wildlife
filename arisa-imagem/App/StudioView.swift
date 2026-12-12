@@ -184,15 +184,26 @@ struct StudioView: View {
         }.accessibilityElement(children: .combine)
     }
 
+    private func artworkImage(_ art: Artwork) -> some View {
+        Image(decorative: art.image, scale: 1)
+            .resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 4))
+            .accessibilityHidden(false).accessibilityLabel("Imagem gerada: " + art.title)
+            .accessibilityIdentifier("resultImage")
+    }
+
     private func result(_ art: Artwork) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if studio.showingPrevious || art.recipe != studio.recipe || art.modelName != studio.modelName {
                 Text("Resultado anterior").font(.headline)
             }
-            Image(decorative: art.image, scale: 1)
-                .resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 4))
-                .accessibilityHidden(false).accessibilityLabel("Imagem gerada: " + art.title)
-                .accessibilityIdentifier("resultImage")
+            if let reason = art.reviewReason {
+                Label("Tentativa a revisar", systemImage: "eye").font(.headline)
+                Text("A conferência não confirmou: " + reason + ".").font(.subheadline)
+                DisclosureGroup("Ver a tentativa") { artworkImage(art) }
+                    .id(art.seed)
+            } else {
+                artworkImage(art)
+            }
             Text(art.title).font(.system(.headline, design: .serif)).lineLimit(3)
             if let text = art.generationPrompt {
                 DisclosureGroup("Texto usado na geração") {
@@ -204,7 +215,7 @@ struct StudioView: View {
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
                 Button { Task { await studio.savePhoto() } } label: {
-                    Label("Salvar em Fotos", systemImage: "square.and.arrow.down")
+                    Label(art.reviewReason == nil ? "Salvar em Fotos" : "Salvar tentativa", systemImage: "square.and.arrow.down")
                 }.disabled(studio.saving)
                 Spacer()
                 if art.recipe == studio.recipe && art.modelName == studio.modelName {

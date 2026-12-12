@@ -153,6 +153,7 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(art.modelName, "Realistic Vision 5.1")
         XCTAssertEqual(art.image.width, 2048)
         XCTAssertTrue(art.note?.contains("refinado") == true, art.note ?? "No refinement note")
+        if !FramingCheck.inspect(art.image).passed { XCTAssertTrue(art.reviewReason?.contains("corpo inteiro") == true) }
         try record(art.image, title: "Livre-Vestido-Preto")
         print("Framing score: \(FramingCheck.inspect(art.image).score)/3; output seed: \(art.seed); note: \(art.note ?? "OK")")
     }
@@ -188,8 +189,8 @@ final class StudioTests: XCTestCase {
         print("ZImage: tempo \(art.elapsed), nota \(art.note ?? "sem ressalvas")")
         // Models can miss a request. Require either positive checks or an explicit warning.
         let frame = FramingCheck.inspect(art.image)
-        if !frame.passed { XCTAssertTrue(art.note?.contains("corpo inteiro") == true) }
-        if !frame.standing { XCTAssertTrue(art.note?.contains("posição em pé") == true) }
+        if !frame.passed { XCTAssertTrue(art.reviewReason?.contains("corpo inteiro") == true) }
+        if !frame.standing { XCTAssertTrue(art.reviewReason?.contains("posição em pé") == true) }
 
     }
 

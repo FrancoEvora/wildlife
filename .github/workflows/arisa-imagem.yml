@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: arisa-imagem-ios-${{ github.ref }}
+  group: arisa-imagem-ios-1.6.2-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   gerar:
@@ -23,8 +23,8 @@ jobs:
       - name: Entregar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Arisa-Imagem-1.6.1
-          path: arisa-imagem/output/Arisa-Imagem-1.6.1.ipa
+          name: Arisa-Imagem-1.6.2
+          path: arisa-imagem/output/Arisa-Imagem-1.6.2.ipa
           if-no-files-found: error
       - name: Conferir retrato em primeiro plano
         run: bash arisa-imagem/Validation/test-ios.sh portrait
