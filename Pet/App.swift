@@ -506,7 +506,15 @@ final class Room:UIViewController, ARSessionDelegate {
         let delta=viewer-start
         let forward=simd_normalize(V(delta.x,0,delta.z)+V(0,0,0.00001))
         let right=V(forward.z,0,-forward.x)
-        let candidates=inAR ? [start+right*0.75-forward*0.58,start-right*0.75-forward*0.58,start-forward*0.82] : [V(start.x>0 ? -0.205:0.205,0,-0.19)]
+        let candidates:[V]
+        if inAR {
+            let far:V=start-forward*Float(0.58)
+            let side:V=right*Float(0.75)
+            candidates=[far+side,far-side,start-forward*Float(0.82)]
+        }else {
+            let x:Float=start.x>0 ? -0.205:0.205
+            candidates=[V(x,0,-0.19)]
+        }
         guard let target=candidates.first(where:{clearPath(to:$0)}) else {
             info.text="Mostre mais espaço livre ao redor do Toddy."
             return
@@ -516,10 +524,16 @@ final class Room:UIViewController, ARSessionDelegate {
         ball.isHidden=false
         let from=start+V(0,0.45,0)+forward*0.19
         ball.simdPosition=from
-        ball.runAction(.sequence([.customAction(duration:0.60){node,elapsed in
-            let t=Float(elapsed)/0.60
-            node.simdPosition=from+(target+V(0,0.035,0)-from)*t+V(0,0.9*t*(1-t),0)
-        },.moveBy(x:0,y:0.055,z:0,duration:0.12),.moveBy(x:0,y:-0.055,z:0,duration:0.12)]))
+        let deltaBall:V=target+V(0,0.035,0)-from
+        let toss=SCNAction.customAction(duration:0.60){node,elapsed in
+            let t:Float=Float(elapsed)/0.60
+            var location:V=from+deltaBall*t
+            location.y += 0.9*t*(1-t)
+            node.simdPosition=location
+        }
+        let up=SCNAction.moveBy(x:0,y:0.055,z:0,duration:0.12)
+        let down=SCNAction.moveBy(x:0,y:-0.055,z:0,duration:0.12)
+        ball.runAction(SCNAction.sequence([toss,up,down]))
         destination=target
         info.text="Vai buscar, Toddy!"
     }
