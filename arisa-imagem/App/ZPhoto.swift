@@ -4,27 +4,52 @@ import Mirage
 import os
 
 struct ZPhoto {
+    struct MemoryLimit: LocalizedError, Equatable {
+        let available: Int64
+        let required: Int64
+
+        var description: String {
+            let locale = Locale(identifier: "pt_BR")
+            return String(format: "Z-Image requer %.1f GB de memória. O iOS disponibilizou %.1f GB para o app.",
+                          locale: locale, Double(required) / 1e9, Double(available) / 1e9)
+        }
+        var errorDescription: String? { description }
+    }
+
+    static func deviceMemory() -> Int64 {
+        #if targetEnvironment(simulator)
+        // The simulator shares the host's resources. Tests supply a device budget explicitly.
+        return .max
+        #else
+        return Int64(os_proc_available_memory())
+        #endif
+    }
+
+    private let availableMemory: () -> Int64
+    let requiredMemory: Int64
     let weights: WeightFiles
     var directory: URL { weights.directory }
     var ready: Bool { weights.ready }
     var downloaded: Int64 { weights.downloaded }
-    init(parent: URL) throws {
+    init(parent: URL, availableMemory: @escaping () -> Int64 = ZPhoto.deviceMemory) throws {
+        self.availableMemory = availableMemory
         weights = try WeightFiles(parent: parent, resource: "ZWeights", repository: "jc-builds/Z-Image-Turbo-iOS", prefix: "ZImage")
-    }
-    func install(progress: (String, Double?) -> Void) async throws {
-        try checkMemory()
-        try await weights.install(progress: progress)
+        guard let model = weights.manifest.files.first(where: { $0.name == "z-image-turbo-Q3_K_M.gguf" }) else {
+            throw StudioError.message("Catálogo do Z-Image incompleto.")
+        }
+        // Leave 1 GiB for activations and the decoder in addition to the diffusion weights.
+        requiredMemory = model.size + 1_073_741_824
     }
 
-    func checkMemory() throws {
-        #if !targetEnvironment(simulator)
-        guard let model = weights.manifest.files.first else { throw StudioError.message("Catálogo incompleto.") }
-        let needed = model.size + 1_073_741_824
-        let available = Int64(os_proc_available_memory())
-        if available > 0 && available < needed {
-            throw StudioError.message(String(format: "O iOS disponibilizou %.1f GB para este app. O Z-Image precisa de cerca de %.1f GB para iniciar. Feche outros apps ou selecione Realistic Vision.", Double(available)/1e9, Double(needed)/1e9))
-        }
-        #endif
+    var memoryLimit: MemoryLimit? {
+        let available = availableMemory()
+        guard available < requiredMemory else { return nil }
+        return MemoryLimit(available: available, required: requiredMemory)
+    }
+
+    func install(progress: (String, Double?) -> Void) async throws {
+        if let memoryLimit { throw memoryLimit }
+        try await weights.install(progress: progress)
     }
 
     static func instruction(_ prompt: String) -> String {
@@ -34,7 +59,7 @@ struct ZPhoto {
     }
 
     func render(prompt: String, seed: UInt32, progress: @escaping @Sendable (Int, Int) -> Void) async throws -> CGImage {
-        try checkMemory()
+        if let memoryLimit { throw memoryLimit }
         try Task.checkCancellation()
         let files = ModelFiles(diffusionModel: directory.appendingPathComponent("z-image-turbo-Q3_K_M.gguf"),
                                vae: directory.appendingPathComponent("ae.safetensors"),

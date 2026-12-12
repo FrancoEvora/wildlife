@@ -19,6 +19,7 @@ struct ArisaImagemApp: App {
 }
 
 struct StudioView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var studio = Studio()
     @State private var filePicker = false
     @State private var advanced = false
@@ -39,13 +40,7 @@ struct StudioView: View {
                     landscapeControls
                 }
                 if studio.wantsPhotograph {
-                    Picker("Modelo fotográfico", selection: $studio.photoModel) {
-                        ForEach(PhotoModel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.menu).disabled(studio.busy)
-                    if studio.usesZ {
-                        Text("Experimental · 9 passos. Fotos de corpo inteiro usam o formato vertical de 512 × 768.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                    modelSelection
                 }
                 if studio.wantsPhotograph && studio.ready != nil {
                     if studio.visualReady {
@@ -56,7 +51,7 @@ struct StudioView: View {
                     }
                 }
                 if studio.engine != .landscape && studio.ready == nil && !studio.busy { installation }
-                if studio.engine == .people && studio.ready != nil {
+                if studio.engine == .people && !studio.wantsPhotograph && studio.ready != nil {
                     Text(studio.modelName).font(.footnote).foregroundStyle(.secondary)
                 }
                 if studio.engine == .landscape || studio.ready != nil {
@@ -98,6 +93,15 @@ struct StudioView: View {
                 GenerationTranslation(job: job, studio: studio).id(job.id)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { studio.refreshMemory() }
+        }
+        .onChange(of: studio.wantsPhotograph) { _, enabled in
+            if enabled { studio.refreshMemory() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            studio.refreshMemory()
+        }
         .scrollDismissesKeyboard(.interactively)
         .background(paper.ignoresSafeArea())
         .foregroundStyle(ink).tint(accent).preferredColorScheme(.light)
@@ -111,6 +115,26 @@ struct StudioView: View {
         .alert("Arisa Imagem", isPresented: Binding(get: { studio.message != nil }, set: { if !$0 { studio.message = nil } })) {
             Button("OK") { studio.message = nil }
         } message: { Text(studio.message ?? "") }
+    }
+
+    private var modelSelection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LabeledContent("Modelo") {
+                Picker("Modelo fotográfico", selection: Binding(get: { studio.photoModel }, set: studio.selectPhotoModel)) {
+                    ForEach(PhotoModel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.menu)
+            }
+            if let limit = studio.zMemoryLimit {
+                Text(limit.description).font(.footnote).foregroundStyle(.secondary)
+                Text(studio.photoURL == nil ? "Realistic Vision selecionado para download." : "Realistic Vision selecionado e pronto para gerar.")
+                    .font(.subheadline.weight(.medium))
+                Button("Verificar memória para o Z-Image") { studio.selectPhotoModel(.zTurbo) }
+                    .font(.subheadline)
+            } else if studio.usesZ {
+                Text("Experimental · 9 passos. Fotos de corpo inteiro usam o formato vertical de 512 × 768.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.disabled(studio.busy)
     }
 
     private var landscapeControls: some View {
@@ -138,8 +162,9 @@ struct StudioView: View {
             Picker("Estilo", selection: $studio.freeStyle) {
                 ForEach(FreeStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).disabled(studio.busy)
-            Text(studio.modelName + (studio.usesZ ? "" : " · 512 × 512"))
-                .font(.footnote).foregroundStyle(.secondary)
+            if !studio.wantsPhotograph {
+                Text(studio.modelName + " · 512 × 512").font(.footnote).foregroundStyle(.secondary)
+            }
             TextField("Descreva a cena…", text: $studio.prompt, axis: .vertical)
                 .lineLimit(3...8).padding(14)
                 .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
@@ -164,7 +189,7 @@ struct StudioView: View {
                 editing = false
                 studio.install()
             } label: {
-                Label(studio.downloaded > 0 ? "Retomar download" : (studio.wantsPhotograph ? "Baixar modelo fotográfico" : "Baixar modelo"), systemImage: "arrow.down.circle")
+                Label(studio.downloaded > 0 ? "Retomar download" : "Baixar " + studio.modelName, systemImage: "arrow.down.circle")
             }.buttonStyle(StudioButton())
             if !studio.usesZ {
                 Button("Importar o ZIP oficial de Arquivos") { filePicker = true }.font(.subheadline)

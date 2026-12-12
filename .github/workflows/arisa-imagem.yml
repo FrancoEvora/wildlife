@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: arisa-imagem-ios-1.6.2-${{ github.ref }}
+  group: arisa-imagem-ios-1.6.3-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   gerar:
@@ -23,10 +23,10 @@ jobs:
       - name: Entregar IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Arisa-Imagem-1.6.2
-          path: arisa-imagem/output/Arisa-Imagem-1.6.2.ipa
+          name: Arisa-Imagem-1.6.3
+          path: arisa-imagem/output/Arisa-Imagem-1.6.3.ipa
           if-no-files-found: error
-      - name: Conferir retrato em primeiro plano
+      - name: Gerar retrato com seleção automática em 3,4 GB
         run: bash arisa-imagem/Validation/test-ios.sh portrait
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,9 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cena: [z, cafe, suite]
+        cena: [memory, z, cafe, suite]
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.cena == 'z' && 240 || 90 }}
     steps:
       - uses: actions/checkout@v4
       - name: Preparar modelo e compilar para simulador

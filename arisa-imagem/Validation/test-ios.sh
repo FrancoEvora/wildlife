@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 group="${1:-all}"
 test_filter=()
 case "$group" in
+    memory) test_filter+=("-only-testing:StudioTests/StudioTests/testLowMemoryKeepsCompositionAndAvoidsLargeDownload") ;;
     cafe) test_filter+=("-only-testing:StudioTests/StudioTests/testCafeSceneMatchesText") ;;
     z) test_filter+=("-only-testing:StudioTests/StudioTests/testZPhotoBodyFromInstallToImage") ;;
     portrait) test_filter+=("-only-testing:StudioTests/StudioTests/testClosePortraitKeepsOriginalGlasses") ;;

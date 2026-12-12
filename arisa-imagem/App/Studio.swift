@@ -47,7 +47,8 @@ final class Studio: ObservableObject {
     @Published var scene: Landscape = .lake
     @Published var light: Daylight = .evening
     @Published var prompt = ""
-    @Published var photoModel = PhotoModel.realistic
+    @Published private(set) var photoModel = PhotoModel.realistic
+    @Published private(set) var zMemoryLimit: ZPhoto.MemoryLimit?
     @Published var refineFaces = true
     @Published var freeStyle = FreeStyle.photograph
     @Published var steps = 30
@@ -92,19 +93,39 @@ final class Studio: ObservableObject {
     private var ticket: UUID?
     private var package: ModelPackage?
 
-    init(packageOverride: ModelPackage? = nil) {
+    init(packageOverride: ModelPackage? = nil, availableMemory: @escaping () -> Int64 = ZPhoto.deviceMemory) {
         do {
             let package = try packageOverride ?? ModelPackage.standard()
             self.package = package
             photoURL = package.photoPackage.ready
             baseURL = package.ready
-            let z = try ZPhoto(parent: package.directory)
+            let z = try ZPhoto(parent: package.directory, availableMemory: availableMemory)
             let visual = try VisualStore(parent: package.directory)
             visualStore = visual
             visualReady = visual.ready
             zPackage = z
             zURL = z.ready ? z.directory : nil
         } catch { message = error.localizedDescription }
+    }
+
+    func selectPhotoModel(_ requested: PhotoModel) {
+        guard !busy else { return }
+        if requested == .zTurbo, let limit = zPackage?.memoryLimit {
+            useLighterModel(limit)
+        } else {
+            zMemoryLimit = nil
+            photoModel = requested
+        }
+    }
+
+    private func useLighterModel(_ limit: ZPhoto.MemoryLimit) {
+        photoModel = .realistic
+        zMemoryLimit = limit
+    }
+
+    func refreshMemory() {
+        guard !busy, usesZ, let limit = zPackage?.memoryLimit else { return }
+        useLighterModel(limit)
     }
 
     var canGenerate: Bool {
@@ -149,7 +170,12 @@ final class Studio: ObservableObject {
         phase = ""
         fraction = nil
         UIApplication.shared.isIdleTimerDisabled = false
-        if let error, !cancelled { message = error.localizedDescription }
+        guard let error, !cancelled else { return }
+        if let limit = error as? ZPhoto.MemoryLimit {
+            useLighterModel(limit)
+        } else {
+            message = error.localizedDescription
+        }
     }
 
     func cancel() {
@@ -184,6 +210,11 @@ final class Studio: ObservableObject {
 
     func install(from file: URL? = nil) {
         guard !busy, let package = downloadPackage else { return }
+        // If the budget changed after the tap, let the user see the new download size first.
+        if usesZ {
+            refreshMemory()
+            guard usesZ else { return }
+        }
         let z = usesZ ? zPackage : nil
         if usesZ && (z == nil || file != nil) { message = "O pacote do Z-Image está indisponível."; return }
         let id = start("Preparando o modelo")
@@ -214,6 +245,7 @@ final class Studio: ObservableObject {
     }
 
     func generate(newVariation: Bool = false) {
+        refreshMemory()
         guard canGenerate else { return }
         let input = seedInput.trimmingCharacters(in: .whitespacesAndNewlines)
         let seed: UInt32
@@ -307,15 +339,18 @@ final class Studio: ObservableObject {
                         if let advanced {
                             candidate = try await advanced.render(prompt: prompt, seed: candidateSeed, progress: onStep)
                         } else {
-                            candidate = try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed,
-                                resources: folder, photographic: photographic, onStep: onStep)
+                            // Release temporary Core ML buffers before comparing or rendering the next candidate.
+                            candidate = try autoreleasepool {
+                                try DiffusionEngine.generate(prompt: prompt, steps: steps, seed: candidateSeed,
+                                    resources: folder, photographic: photographic, onStep: onStep)
+                            }
                         }
                         try Task.checkCancellation()
                         if tries == 1 { return candidate }
                         await self.update("Conferindo a imagem", nil, id)
                         let frame = full ? FramingCheck.inspect(candidate) : nil
                         let extra = checkAnatomy ? FramingCheck.extraFeatures(in: candidate) : 0
-                        let match = try matcher?.compare(candidate)
+                        let match = try autoreleasepool { try matcher?.compare(candidate) }
                         var issues = [String]()
                         if frame?.passed == false { issues.append("corpo inteiro") }
                         if standing && frame?.standing != true { issues.append("posição em pé") }

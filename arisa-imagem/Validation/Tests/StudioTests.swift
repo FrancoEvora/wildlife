@@ -122,7 +122,7 @@ final class StudioTests: XCTestCase {
         // Export only the face crop used for the visual comparison.
         await MainActor.run {
             studio.engine = .free
-            studio.prompt = "A nude adult woman"
+            studio.prompt = "A portrait of an adult woman wearing a navy blazer"
             studio.seedInput = "172203"
             studio.refineFaces = false
             studio.generate()
@@ -130,7 +130,7 @@ final class StudioTests: XCTestCase {
         while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
         let (studyResult, studyError) = await MainActor.run { (studio.artwork, studio.message) }
         let study = try XCTUnwrap(studyResult, studyError ?? "")
-        XCTAssertEqual(study.title, "A nude adult woman")
+        XCTAssertEqual(study.title, "A portrait of an adult woman wearing a navy blazer")
         XCTAssertEqual(study.modelName, "Realistic Vision 5.1")
         let region = try XCTUnwrap(FaceDetail.faces(in: study.image).first, "No face found in the photographic study")
         let face = try XCTUnwrap(study.image.cropping(to: region.integral))
@@ -159,13 +159,69 @@ final class StudioTests: XCTestCase {
     }
 
     @MainActor
+    func testLowMemoryKeepsCompositionAndAvoidsLargeDownload() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var budget: Int64 = 3_400_000_000
+        let studio = Studio(packageOverride: ModelPackage(directory: folder), availableMemory: { budget })
+        studio.people.setting = .home
+        studio.people.action = "reading a book"
+        studio.people.framing = .wide
+        studio.people.appearance = "blue jacket"
+        studio.seedInput = "42"
+        let recipe = studio.recipe
+        studio.selectPhotoModel(.zTurbo)
+        let limit = try XCTUnwrap(studio.zMemoryLimit)
+        XCTAssertEqual(limit.available, budget)
+        XCTAssertEqual(limit.required, 5_259_903_040)
+        XCTAssertTrue(limit.description.contains("3,4 GB"))
+        XCTAssertTrue(limit.description.contains("5,3 GB"))
+        XCTAssertEqual(studio.photoModel, .realistic)
+        XCTAssertEqual(studio.recipe, recipe)
+        XCTAssertEqual(studio.seedInput, "42")
+        XCTAssertFalse(studio.busy)
+        XCTAssertNil(studio.message)
+        XCTAssertNil(studio.ready)
+        XCTAssertTrue(studio.downloadPackage?.photographic == true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+
+        budget = limit.required
+        studio.selectPhotoModel(.zTurbo)
+        XCTAssertTrue(studio.usesZ)
+        XCTAssertNil(studio.zMemoryLimit)
+        budget -= 1
+        studio.install()
+        XCTAssertFalse(studio.usesZ)
+        XCTAssertFalse(studio.busy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertEqual(studio.recipe, recipe)
+        studio.engine = .free
+        studio.prompt = "A lighthouse at dusk"
+        budget = 0
+        studio.selectPhotoModel(.zTurbo)
+        XCTAssertFalse(studio.usesZ)
+        XCTAssertEqual(studio.prompt, "A lighthouse at dusk")
+        budget = limit.required + 1
+        studio.selectPhotoModel(.zTurbo)
+        XCTAssertTrue(studio.usesZ)
+        budget = 3_400_000_000
+        studio.refreshMemory()
+        XCTAssertEqual(studio.photoModel, .realistic)
+        XCTAssertEqual(studio.prompt, "A lighthouse at dusk")
+        XCTAssertEqual(studio.seedInput, "42")
+        studio.engine = .landscape
+        XCTAssertTrue(studio.canGenerate)
+        XCTAssertEqual(studio.modelName, "Horizonte")
+    }
+
+    @MainActor
     func testZPhotoBodyFromInstallToImage() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let package = ModelPackage(directory: folder)
         let studio = Studio(packageOverride: package)
         studio.engine = .free
-        studio.photoModel = .zTurbo
+        studio.selectPhotoModel(.zTurbo)
         studio.prompt = "Uma mulher de vestido preto. Corpo inteiro. Em pé."
         studio.seedInput = "1714432173"
         XCTAssertNil(studio.ready)
@@ -176,7 +232,7 @@ final class StudioTests: XCTestCase {
         while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
         XCTAssertTrue(studio.visualReady, studio.message ?? "")
         let offline = Studio(packageOverride: package)
-        offline.photoModel = .zTurbo
+        offline.selectPhotoModel(.zTurbo)
         XCTAssertEqual(offline.ready, studio.ready)
         studio.generate()
         while studio.busy { try await Task.sleep(nanoseconds: 500_000_000) }
@@ -223,13 +279,17 @@ final class StudioTests: XCTestCase {
         let package = ModelPackage(directory: folder)
         let photo = try await package.photoPackage.download { _, _ in }
         XCTAssertNil(package.ready)
-        let studio = await MainActor.run { Studio(packageOverride: package) }
+        let studio = await MainActor.run { Studio(packageOverride: package, availableMemory: { 3_400_000_000 }) }
         await MainActor.run {
             studio.engine = .free
             studio.prompt = "Uma mulher de camisa branca"
             studio.seedInput = "12052026"
             XCTAssertEqual(studio.ready, photo)
             XCTAssertEqual(studio.steps, 30)
+            studio.selectPhotoModel(.zTurbo)
+            XCTAssertEqual(studio.photoModel, .realistic)
+            XCTAssertEqual(studio.ready, photo)
+            XCTAssertTrue(studio.canGenerate)
             studio.generate()
         }
         while await studio.busy { try await Task.sleep(nanoseconds: 250_000_000) }
