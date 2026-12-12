@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 15
+    runs-on: macos-26
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: Build iPhone and simulator
@@ -45,7 +45,7 @@ jobs:
           marker="$(xcrun simctl get_app_container "$device" "$id" data)/Documents/ready"
           for pass in 1 2; do
             xcrun simctl launch "$device" "$id"
-            for i in {1..45}; do
+            for i in {1..75}; do
               if [ -f "$marker" ]; then break; fi
               sleep 1
             done
